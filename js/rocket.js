@@ -39,7 +39,7 @@
       case 'crash':
         return { title: '墜落', detail: `正タイプ率が ${CRASH_RATE}% 未満のため、途中でコースを外れました。` };
       case 'tilted':
-        return { title: '未クリア', detail: `打ち上げはできましたが、正タイプ率が ${CLEAR_RATE}% 未満のため機体が傾きました。` };
+        return { title: '宇宙で爆発', detail: '打ち上げは成功しましたが、正タイプ率が足りず宇宙で爆発しました。' };
       default:
         return { title: 'クリア', detail: 'ほぼまっすぐ上昇しました。' };
     }
@@ -59,6 +59,8 @@
       }
       case 'crash':
         return { outcome: j.outcome, tilt, peakAltM: fullAltM * 0.4, duration: 6.7 };
+      case 'tilted':
+        return { outcome: j.outcome, tilt, peakAltM: fullAltM, duration: 6.4 };
       default:
         return { outcome: j.outcome, tilt, peakAltM: fullAltM, duration: 6.0 };
     }
@@ -131,7 +133,29 @@
       return s;
     }
 
-    // tilted / clear: 傾き tilt のまま上昇し、到達高度で止まる
+    // tilted: 傾いたまま加速して上昇し、到達高度（宇宙）で爆発する。破片は無重力なのでその場に残る
+    if (plan.outcome === 'tilted') {
+      const UP = 3.5;
+      const tu = t - IGN;
+      const p = clamp01(tu / UP);
+      const ramp = clamp01(tu / 0.8);
+      s.angle = plan.tilt * ramp;
+      s.y = peakPx * p * (0.3 + 0.7 * p);
+      s.x = s.y * Math.tan(plan.tilt * Math.PI / 180) * ramp;
+      if (tu < UP) {
+        s.flame = 1;
+        s.alt = pxToAlt(s.y);
+      } else {
+        s.exploded = true;
+        s.explodeT = tu - UP;
+        s.inSpace = true;
+        s.alt = plan.peakAltM;
+      }
+      s.maxAlt = s.alt;
+      return s;
+    }
+
+    // clear: 傾き tilt のまま上昇し、到達高度で止まる
     const FLY = 4.5;
     const p = clamp01((t - IGN) / FLY);
     const ramp = clamp01((t - IGN) / 0.8);
@@ -165,7 +189,9 @@
     const s = pose(plan, t);
     const groundY = H - 70;
     const camY = Math.max(0, s.y - (H * 0.55 - 70));
-    const camX = Math.sign(s.x) * Math.max(0, Math.abs(s.x) - W * 0.25);
+    // 宇宙で爆発するパターンは爆発が画面端で切れないよう、横方向もロケットに近く追う
+    const lead = plan.outcome === 'tilted' ? W * 0.1 : W * 0.25;
+    const camX = Math.sign(s.x) * Math.max(0, Math.abs(s.x) - lead);
 
     // 空（高度が上がるほど暗く）
     const k = clamp01(Math.log10(1 + s.alt / 100) / 3);
@@ -205,16 +231,17 @@
         const white = Math.floor(s.explodeT / 0.075) % 2 === 0;
         drawRocket(ctx, rx, ry - lift, s.angle, 0, t, { white, scale: 1 + 0.18 * q * q, cx, cy });
       }
-      drawExplosion(ctx, cx, cy, gy, s.explodeT);
+      if (s.inSpace) drawSpaceExplosion(ctx, cx, cy, s.explodeT);
+      else drawExplosion(ctx, cx, cy, gy, s.explodeT);
     } else {
       const jitter = s.flame > 0 && s.y < 5 ? Math.round(Math.sin(t * 60) * 1.5) : 0;
       drawRocket(ctx, rx + jitter, ry - lift, s.angle, s.flame, t);
     }
     ctx.restore();
 
-    // 高度表示。下降・墜落後は最高高度も並べる（結果表の「最高到達高度」と揃える）
+    // 高度表示。下降・墜落後や宇宙での爆発後は最高高度も並べる（結果表の「最高到達高度」と揃える）
     const lines = [`高度 ${formatAlt(s.alt)}`];
-    if (formatAlt(s.maxAlt) !== formatAlt(s.alt)) lines.push(`最高 ${formatAlt(s.maxAlt)}`);
+    if (formatAlt(s.maxAlt) !== formatAlt(s.alt) || s.inSpace) lines.push(`最高 ${formatAlt(s.maxAlt)}`);
     // 星と重ならないよう下地を敷く
     ctx.fillStyle = sky;
     ctx.fillRect(0, 0, 180, 20 + 22 * lines.length);
@@ -454,6 +481,67 @@
       const q = u / p.life;
       const drift = easeOut(q) * p.life;
       block(ctx, x + p.vx * drift, Math.min(y + p.vy * drift, gy - 3), p.size * (1 - 0.6 * q), p.color, 1);
+    });
+
+    ctx.restore();
+  }
+
+  // 宇宙用の粒。上向きの偏りをなくして四方へ均等に広げ、土の代わりに機体の破片を飛ばす
+  const SPACE_PARTICLES = (() => {
+    const rand = rng(20261028);
+    const dir = speed => {
+      const a = rand() * Math.PI * 2;
+      return [Math.cos(a) * speed, Math.sin(a) * speed];
+    };
+    const fire = Array.from({ length: 22 }, () => {
+      const [vx, vy] = dir(160 + rand() * 220);
+      return { vx, vy, size: 6 + Math.floor(rand() * 3) * 3, life: 0.35 + rand() * 0.3,
+        color: ['#fff3c4', '#f6c453', '#e08a3c', '#b0432c'][Math.floor(rand() * 4)] };
+    });
+    const smoke = Array.from({ length: 30 }, () => {
+      const [vx, vy] = dir(50 + rand() * 100);
+      return { ox: (rand() - 0.5) * 40, oy: (rand() - 0.5) * 40, vx, vy,
+        delay: rand() * 0.15, life: 0.8 + rand() * 0.3, size: 10 + Math.floor(rand() * 4) * 4,
+        shade: 170 + Math.floor(rand() * 5) * 12 };
+    });
+    const hull = Array.from({ length: 14 }, () => {
+      const [vx, vy] = dir(70 + rand() * 190);
+      return { vx, vy, size: DOT * (1 + Math.floor(rand() * 2)), life: 1.0 + rand() * 0.3,
+        color: ['#fafaf5', '#d6d3c7', '#b0432c', '#7e2f1f', '#5d7a8c', '#6b6b6b'][Math.floor(rand() * 6)] };
+    });
+    return { fire, smoke, hull };
+  })();
+
+  function drawSpaceExplosion(ctx, x, y, et) {
+    const u = et - FUSE;
+    if (u < 0) return;
+    ctx.save();
+
+    // 煙はゆっくり膨らみながら漂って薄れる（浮き上がらない）
+    SPACE_PARTICLES.smoke.forEach(p => {
+      const v = u - p.delay;
+      if (v < 0 || v > p.life) return;
+      const q = v / p.life;
+      const drift = easeOut(q);
+      const c = p.shade;
+      block(ctx, x + p.ox + p.vx * drift, y + p.oy + p.vy * drift, p.size * (0.6 + 1.1 * drift),
+        `rgb(${c},${c},${c})`, 0.9 * (1 - q * q), `rgb(${c - 40},${c - 40},${c - 40})`);
+    });
+
+    // 機体の破片。落ちずにまっすぐ流れていき、最後に消える
+    SPACE_PARTICLES.hull.forEach(d => {
+      if (u > d.life) return;
+      const q = u / d.life;
+      const drift = q * (1 - 0.3 * q) * d.life;
+      block(ctx, x + d.vx * drift, y + d.vy * drift, d.size, d.color, 1 - clamp01((q - 0.7) / 0.3));
+    });
+
+    // 火の粉。勢いよく四方へ飛んで小さくなる
+    SPACE_PARTICLES.fire.forEach(p => {
+      if (u > p.life) return;
+      const q = u / p.life;
+      const drift = easeOut(q) * p.life;
+      block(ctx, x + p.vx * drift, y + p.vy * drift, p.size * (1 - 0.6 * q), p.color, 1);
     });
 
     ctx.restore();

@@ -134,12 +134,31 @@ test('軌道: 80%未満 → 上昇後に横へそれて墜落', () => {
   assert.equal(s.last.exploded, true);
 });
 
-test('軌道: 80〜95% → 墜落せず傾いて到達', () => {
+test('軌道: 80〜95% → 傾いて上昇し、到達高度（宇宙）で爆発', () => {
   const s = simulate(200, 27, 3);
   assert.equal(s.plan.outcome, 'tilted');
-  assert.equal(s.last.exploded, false);
+  assert.equal(s.last.exploded, true);
+  assert.equal(s.last.inSpace, true);
   assert.ok(s.last.angle > 5 && s.last.angle <= 35, `angle ${s.last.angle}`);
-  assert.equal(s.last.alt, 200 * 2000);
+  // 爆発するまでは上昇し続け、爆発後は到達高度にとどまる（落ちない）
+  const boom = s.poses.findIndex(p => p.exploded);
+  assert.ok(boom > 0);
+  for (let i = 1; i < boom; i++) assert.ok(s.poses[i].y >= s.poses[i - 1].y);
+  assert.equal(s.poses[boom - 1].flame, 1);
+  for (const p of s.poses.slice(boom)) {
+    assert.equal(p.alt, 200 * 2000);
+    assert.equal(p.y, s.maxY);
+    assert.equal(p.flame, 0);
+  }
+  // 爆発時点で空は宇宙の暗さ（高度 100km 以上）
+  assert.ok(s.poses[boom].alt >= 100 * 1000);
+  // 傾きは正タイプ率で変わる（81% は 94% より大きく傾く）
+  const a81 = simulate(200, 47, 3), a94 = simulate(200, 13, 3);
+  assert.equal(a81.plan.outcome, 'tilted');
+  assert.equal(a94.plan.outcome, 'tilted');
+  assert.ok(a81.last.angle > a94.last.angle + 20, `${a81.last.angle} vs ${a94.last.angle}`);
+  assert.ok(a81.last.x > a94.last.x);
+  assert.equal(R.messageFor(s.j).title, '宇宙で爆発');
 });
 
 test('軌道: 95%以上 → ほぼ真上に到達', () => {
