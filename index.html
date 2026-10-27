@@ -8,36 +8,45 @@
 </head>
 <body>
   <main>
-    <h1>タイピング・ロケット 🚀</h1>
+    <header>
+      <h1>タイピング・ロケット</h1>
+      <p>ローマ字入力の練習。時間内に打った量と正確さでロケットの飛び方が決まります。</p>
+    </header>
 
     <!-- 開始画面 -->
     <section id="start" class="screen">
-      <p>制限時間を選んでください</p>
-      <div id="time-buttons" class="time-buttons">
-        <button type="button" data-min="1">1分</button>
-        <button type="button" data-min="2">2分</button>
-        <button type="button" data-min="3" class="selected">3分</button>
-        <button type="button" data-min="4">4分</button>
-        <button type="button" data-min="5">5分</button>
-      </div>
-      <p class="goal">クリア目標：<strong id="goal-chars">150</strong> 文字以上 かつ 正タイプ率 <strong>95%</strong> 以上</p>
-      <p class="note">表示されたひらがなをローマ字で入力します（半角英数モードで入力してください）。</p>
-      <button type="button" id="start-btn" class="primary">スタート</button>
+      <dl class="settings">
+        <dt>制限時間</dt>
+        <dd>
+          <div id="time-buttons" class="time-buttons">
+            <button type="button" data-min="1">1分</button>
+            <button type="button" data-min="2">2分</button>
+            <button type="button" data-min="3" class="selected">3分</button>
+            <button type="button" data-min="4">4分</button>
+            <button type="button" data-min="5">5分</button>
+          </div>
+        </dd>
+        <dt>クリア条件</dt>
+        <dd><strong id="goal-chars">150</strong> 文字以上、正タイプ率 <strong>95%</strong> 以上</dd>
+        <dt>入力</dt>
+        <dd>表示されたひらがなをローマ字で打つ。半角英数モードで。</dd>
+      </dl>
+      <button type="button" id="start-btn" class="primary">開始</button>
     </section>
 
     <!-- プレイ画面 -->
     <section id="play" class="screen" hidden>
-      <div class="hud">
-        <div>残り時間<span id="hud-time">3:00</span></div>
-        <div>文字数<span id="hud-chars">0</span><small>/ <span id="hud-target">150</span></small></div>
-        <div>正タイプ率<span id="hud-rate">—</span><small>目標 95%</small></div>
-      </div>
+      <dl class="hud">
+        <div><dt>残り</dt><dd id="hud-time">3:00</dd></div>
+        <div><dt>文字数</dt><dd><span id="hud-chars">0</span> / <span id="hud-target">150</span></dd></div>
+        <div><dt>正タイプ率</dt><dd><span id="hud-rate">—</span> <small>(目標 95%)</small></dd></div>
+      </dl>
       <div class="sentence">
         <div id="s-text" class="s-text"></div>
         <div id="s-kana" class="s-kana"></div>
         <div id="s-romaji" class="s-romaji"></div>
       </div>
-      <p id="ime-warn" class="warn" hidden>日本語入力がオンになっています。半角英数に切り替えてください。</p>
+      <p id="ime-warn" class="warn" hidden>日本語入力がオンです。半角英数に切り替えてください。</p>
     </section>
 
     <!-- 結果画面 -->

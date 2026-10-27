@@ -35,13 +35,13 @@
   function messageFor(j) {
     switch (j.outcome) {
       case 'nolaunch':
-        return { title: '発射失敗', detail: `文字数が目標に届かず、エンジンが出力不足で発射できませんでした（あと ${j.target - j.correct} 文字）` };
+        return { title: '発射失敗', detail: `文字数が足りません（あと ${j.target - j.correct} 文字）。` };
       case 'crash':
-        return { title: '墜落', detail: `正タイプ率が ${CRASH_RATE}% 未満のため、途中でコースを外れて墜落しました` };
+        return { title: '墜落', detail: `正タイプ率が ${CRASH_RATE}% 未満のため、途中でコースを外れました。` };
       case 'tilted':
-        return { title: '未クリア', detail: `打ち上げ成功！ でも正タイプ率が ${CLEAR_RATE}% 未満のため、ロケットが傾いて飛びました` };
+        return { title: '未クリア', detail: `打ち上げはできましたが、正タイプ率が ${CLEAR_RATE}% 未満のため機体が傾きました。` };
       default:
-        return { title: 'クリア！', detail: 'まっすぐ宇宙へ到達しました' };
+        return { title: 'クリア', detail: 'ほぼまっすぐ上昇しました。' };
     }
   }
 
@@ -165,12 +165,8 @@
 
     // 空（高度が上がるほど暗く）
     const k = clamp01(Math.log10(1 + s.alt / 100) / 3);
-    const top = mix([90, 170, 240], [3, 6, 20], k);
-    const bottom = mix([190, 225, 255], [15, 20, 50], k);
-    const g = ctx.createLinearGradient(0, 0, 0, H);
-    g.addColorStop(0, `rgb(${top})`);
-    g.addColorStop(1, `rgb(${bottom})`);
-    ctx.fillStyle = g;
+    const sky = `rgb(${mix([214, 226, 232], [28, 32, 40], k)})`;
+    ctx.fillStyle = sky;
     ctx.fillRect(0, 0, W, H);
 
     // 星
@@ -184,11 +180,12 @@
     // 地面と発射台
     const gy = groundY + camY;
     if (gy < H) {
-      ctx.fillStyle = '#3d6b3a';
+      ctx.fillStyle = '#b9b29f';
       ctx.fillRect(0, gy, W, H - gy);
-      ctx.fillStyle = '#777';
-      ctx.fillRect(W / 2 - 40 - camX, gy - 6, 80, 6);
-      ctx.fillRect(W / 2 - 52 - camX, gy - 120, 8, 114);
+      ctx.fillStyle = '#222';
+      ctx.fillRect(0, gy, W, 2);
+      ctx.fillRect(W / 2 - 40 - camX, gy - 5, 80, 5);
+      ctx.fillRect(W / 2 - 50 - camX, gy - 120, 4, 115);
     }
 
     const rx = W / 2 + s.x - camX;
@@ -204,61 +201,68 @@
     }
 
     // 高度表示
-    ctx.fillStyle = k > 0.5 ? '#fff' : '#102040';
-    ctx.font = 'bold 18px system-ui, sans-serif';
+    // 星と重ならないよう下地を敷く
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, 180, 42);
+    ctx.fillStyle = k > 0.5 ? '#eee' : '#222';
+    ctx.font = '16px ui-monospace, Menlo, monospace';
     ctx.textAlign = 'left';
     ctx.fillText(`高度 ${formatAlt(s.alt)}`, 14, 28);
     return s;
   }
 
+  // 線画風の簡素なロケット（原点 = 機体の底、上向き）
   function drawRocket(ctx, x, y, angle, flame, t) {
     ctx.save();
     ctx.translate(x, y);
     ctx.rotate(angle * Math.PI / 180);
+    ctx.lineWidth = 2;
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = '#222';
     if (flame > 0) {
-      const len = (22 + 10 * Math.sin(t * 40)) * flame + 6;
-      const fg = ctx.createLinearGradient(0, 0, 0, len);
-      fg.addColorStop(0, '#fff6a0');
-      fg.addColorStop(0.5, '#ff9a1f');
-      fg.addColorStop(1, 'rgba(255,60,0,0)');
-      ctx.fillStyle = fg;
+      const len = (20 + 8 * Math.sin(t * 40)) * flame + 6;
+      ctx.fillStyle = '#e08a3c';
       ctx.beginPath();
-      ctx.moveTo(-9, 0);
-      ctx.quadraticCurveTo(0, len * 1.6, 9, 0);
+      ctx.moveTo(-8, 0); ctx.lineTo(0, len); ctx.lineTo(8, 0); ctx.closePath();
       ctx.fill();
+      ctx.stroke();
     }
     // 翼
-    ctx.fillStyle = '#d33';
+    ctx.fillStyle = '#b0432c';
     ctx.beginPath();
-    ctx.moveTo(-14, -22); ctx.lineTo(-24, 0); ctx.lineTo(-14, 0); ctx.closePath();
-    ctx.moveTo(14, -22); ctx.lineTo(24, 0); ctx.lineTo(14, 0); ctx.closePath();
+    ctx.moveTo(-13, -20); ctx.lineTo(-23, 0); ctx.lineTo(-13, 0); ctx.closePath();
+    ctx.moveTo(13, -20); ctx.lineTo(23, 0); ctx.lineTo(13, 0); ctx.closePath();
     ctx.fill();
-    // 胴体
-    ctx.fillStyle = '#f2f2f5';
-    ctx.beginPath();
-    ctx.moveTo(-14, 0); ctx.lineTo(-14, -60);
-    ctx.quadraticCurveTo(0, -100, 14, -60);
-    ctx.lineTo(14, 0); ctx.closePath();
-    ctx.fill();
-    ctx.strokeStyle = '#889';
-    ctx.lineWidth = 1.5;
     ctx.stroke();
-    // 窓
-    ctx.fillStyle = '#3a8ee6';
+    // 胴体
+    ctx.fillStyle = '#fafaf5';
     ctx.beginPath();
-    ctx.arc(0, -52, 6, 0, Math.PI * 2);
+    ctx.moveTo(-13, 0); ctx.lineTo(-13, -58);
+    ctx.lineTo(0, -88); ctx.lineTo(13, -58);
+    ctx.lineTo(13, 0); ctx.closePath();
     ctx.fill();
+    ctx.stroke();
+    // 胴体の継ぎ目と窓
+    ctx.beginPath();
+    ctx.moveTo(-13, -58); ctx.lineTo(13, -58);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(0, -40, 5, 0, Math.PI * 2);
+    ctx.stroke();
     ctx.restore();
   }
 
   function drawExplosion(ctx, x, y, et) {
     const p = clamp01(et / 1.2);
-    for (let i = 0; i < 3; i++) {
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = `rgba(34,34,34,${1 - p * 0.6})`;
+    for (let i = 2; i >= 0; i--) {
       const r = (30 + i * 22) * easeOut(p) + 8;
-      ctx.fillStyle = ['rgba(255,240,150,', 'rgba(255,140,30,', 'rgba(120,120,120,'][i] + (1 - p * 0.7) * (0.9 - i * 0.2) + ')';
+      ctx.fillStyle = ['rgba(240,200,120,', 'rgba(224,138,60,', 'rgba(140,135,125,'][i] + (1 - p * 0.6) + ')';
       ctx.beginPath();
       ctx.arc(x, y - r * 0.5, r, 0, Math.PI * 2);
       ctx.fill();
+      ctx.stroke();
     }
   }
 
