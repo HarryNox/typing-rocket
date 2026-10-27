@@ -173,6 +173,11 @@
     ctx.fillStyle = sky;
     ctx.fillRect(0, 0, W, H);
 
+    // 爆発直後は画面を揺らす（高度表示は揺らさない）
+    ctx.save();
+    const shake = s.exploded ? shakeOffset(s.explodeT) : [0, 0];
+    ctx.translate(shake[0], shake[1]);
+
     // 星
     ctx.fillStyle = `rgba(255,255,255,${k})`;
     STARS.forEach(st => {
@@ -185,7 +190,7 @@
     const gy = groundY + camY;
     if (gy < H) {
       ctx.fillStyle = '#b9b29f';
-      ctx.fillRect(0, gy, W, H - gy);
+      ctx.fillRect(-10, gy, W + 20, H - gy + 10);
       ctx.fillStyle = '#222';
       ctx.fillRect(0, gy, W, 2);
       ctx.fillRect(W / 2 - 40 - camX, gy - 5, 80, 5);
@@ -195,14 +200,24 @@
     const rx = W / 2 + s.x - camX;
     const ry = groundY - s.y + camY;
 
+    // 地上で倒れた時に地面へめり込まないよう持ち上げる
+    const lift = s.y === 0 ? 14 * Math.sin(s.angle * Math.PI / 180) : 0;
     if (s.exploded) {
-      drawExplosion(ctx, rx, Math.min(ry, gy), s.explodeT);
+      const a = s.angle * Math.PI / 180;
+      const cx = rx + 44 * Math.sin(a);
+      const cy = Math.min(ry - lift - 44 * Math.cos(a), gy - 16);
+      if (s.explodeT < FUSE) {
+        // 点火した TNT のように白く点滅しながら膨らむ
+        const q = s.explodeT / FUSE;
+        const white = Math.floor(s.explodeT / 0.075) % 2 === 0;
+        drawRocket(ctx, rx, ry - lift, s.angle, 0, t, { white, scale: 1 + 0.18 * q * q, cx, cy });
+      }
+      drawExplosion(ctx, cx, cy, gy, s.explodeT);
     } else {
-      // 地上で倒れた時に地面へめり込まないよう持ち上げる
-      const lift = s.y === 0 ? 14 * Math.sin(s.angle * Math.PI / 180) : 0;
-      const shake = s.flame > 0 && s.y < 5 ? Math.sin(t * 60) * 1.5 : 0;
-      drawRocket(ctx, rx + shake, ry - lift, s.angle, s.flame, t);
+      const jitter = s.flame > 0 && s.y < 5 ? Math.sin(t * 60) * 1.5 : 0;
+      drawRocket(ctx, rx + jitter, ry - lift, s.angle, s.flame, t);
     }
+    ctx.restore();
 
     // 高度表示。下降・墜落後は最高高度も並べる（結果表の「最高到達高度」と揃える）
     const lines = [`高度 ${formatAlt(s.alt)}`];
@@ -214,17 +229,24 @@
     ctx.font = '16px ui-monospace, Menlo, monospace';
     ctx.textAlign = 'left';
     lines.forEach((line, i) => ctx.fillText(line, 14, 28 + 22 * i));
+    if (s.exploded) drawFlash(ctx, s.explodeT);
     return s;
   }
 
   // 線画風の簡素なロケット（原点 = 機体の底、上向き）
-  function drawRocket(ctx, x, y, angle, flame, t) {
+  // fx: 爆発直前用。white で白塗り、(cx, cy) を中心に scale 倍に膨らませる
+  function drawRocket(ctx, x, y, angle, flame, t, fx) {
     ctx.save();
+    if (fx) {
+      ctx.translate(fx.cx, fx.cy);
+      ctx.scale(fx.scale, fx.scale);
+      ctx.translate(-fx.cx, -fx.cy);
+    }
     ctx.translate(x, y);
     ctx.rotate(angle * Math.PI / 180);
     ctx.lineWidth = 2;
     ctx.lineJoin = 'round';
-    ctx.strokeStyle = '#222';
+    ctx.strokeStyle = fx && fx.white ? '#9a9a9a' : '#222';
     if (flame > 0) {
       const len = (20 + 8 * Math.sin(t * 40)) * flame + 6;
       ctx.fillStyle = '#e08a3c';
@@ -234,14 +256,14 @@
       ctx.stroke();
     }
     // 翼
-    ctx.fillStyle = '#b0432c';
+    ctx.fillStyle = fx && fx.white ? '#ffffff' : '#b0432c';
     ctx.beginPath();
     ctx.moveTo(-13, -20); ctx.lineTo(-23, 0); ctx.lineTo(-13, 0); ctx.closePath();
     ctx.moveTo(13, -20); ctx.lineTo(23, 0); ctx.lineTo(13, 0); ctx.closePath();
     ctx.fill();
     ctx.stroke();
     // 胴体
-    ctx.fillStyle = '#fafaf5';
+    ctx.fillStyle = fx && fx.white ? '#ffffff' : '#fafaf5';
     ctx.beginPath();
     ctx.moveTo(-13, 0); ctx.lineTo(-13, -58);
     ctx.lineTo(0, -88); ctx.lineTo(13, -58);
@@ -258,18 +280,119 @@
     ctx.restore();
   }
 
-  function drawExplosion(ctx, x, y, et) {
-    const p = clamp01(et / 1.2);
-    ctx.lineWidth = 2;
-    ctx.strokeStyle = `rgba(34,34,34,${1 - p * 0.6})`;
-    for (let i = 2; i >= 0; i--) {
-      const r = (30 + i * 22) * easeOut(p) + 8;
-      ctx.fillStyle = ['rgba(240,200,120,', 'rgba(224,138,60,', 'rgba(140,135,125,'][i] + (1 - p * 0.6) + ')';
-      ctx.beginPath();
-      ctx.arc(x, y - r * 0.5, r, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
+  // ---------- 爆発（四角い粒のブロック調） ----------
+  // explodeT: 0〜FUSE は点滅、FUSE で白いフラッシュ、その後に粒が飛び散り煙が薄れる
+  const FUSE = 0.45;
+
+  // 固定シードの疑似乱数。毎回同じ粒の配置になり、描画もテストも再現できる
+  function rng(seed) {
+    let a = seed >>> 0;
+    return () => {
+      a = (a + 0x6D2B79F5) >>> 0;
+      let r = Math.imul(a ^ (a >>> 15), 1 | a);
+      r = (r + Math.imul(r ^ (r >>> 7), 61 | r)) ^ r;
+      return ((r ^ (r >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  const PARTICLES = (() => {
+    const rand = rng(20261027);
+    const dir = (spread, up) => {
+      const a = rand() * Math.PI * 2;
+      return [Math.cos(a) * spread, Math.sin(a) * spread * 0.8 - up];
+    };
+    const fire = Array.from({ length: 22 }, () => {
+      const [vx, vy] = dir(160 + rand() * 220, 40);
+      return { vx, vy, size: 6 + Math.floor(rand() * 3) * 3, life: 0.35 + rand() * 0.3,
+        color: ['#fff3c4', '#f6c453', '#e08a3c', '#b0432c'][Math.floor(rand() * 4)] };
+    });
+    const smoke = Array.from({ length: 30 }, () => {
+      const [vx, vy] = dir(40 + rand() * 110, 25);
+      return { ox: (rand() - 0.5) * 50, oy: (rand() - 0.5) * 40, vx, vy,
+        delay: rand() * 0.15, life: 0.6 + rand() * 0.25, size: 10 + Math.floor(rand() * 4) * 4,
+        shade: 200 + Math.floor(rand() * 5) * 12 };
+    });
+    const debris = Array.from({ length: 16 }, (_, i) => ({
+      vx: (rand() - 0.5) * 420, vy: -(220 + rand() * 260), size: 5 + Math.floor(rand() * 3) * 2,
+      color: i % 4 === 3 ? ['#fafaf5', '#b0432c'][Math.floor(rand() * 2)] : ['#8a7a5a', '#6b5d43', '#a3946f'][Math.floor(rand() * 3)]
+    }));
+    return { fire, smoke, debris };
+  })();
+
+  function shakeOffset(et) {
+    const u = et - FUSE;
+    if (u < 0 || u > 0.5) return [0, 0];
+    const amp = 6 * (1 - u / 0.5);
+    return [Math.round(Math.sin(u * 90) * amp), Math.round(Math.cos(u * 70) * amp * 0.7)];
+  }
+
+  // 画素格子にそろえた四角。下と右に影を付けてドット絵風にする
+  function block(ctx, x, y, size, color, alpha, shadeColor) {
+    const sz = Math.max(2, Math.round(size / 2) * 2);
+    const px = Math.round((x - sz / 2) / 2) * 2, py = Math.round((y - sz / 2) / 2) * 2;
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = color;
+    ctx.fillRect(px, py, sz, sz);
+    if (shadeColor && sz >= 8) {
+      const e = Math.max(2, Math.round(sz / 8) * 2);
+      ctx.fillStyle = shadeColor;
+      ctx.fillRect(px, py + sz - e, sz, e);
+      ctx.fillRect(px + sz - e, py, e, sz - e);
     }
+  }
+
+  function drawExplosion(ctx, x, y, gy, et) {
+    const u = et - FUSE;
+    if (u < 0) return;
+    ctx.save();
+
+    // 地面の破片（土・機体のかけら）。放物線で飛び、地面で止まる
+    if (gy - y < 60) {
+      const G = 900;
+      PARTICLES.debris.forEach(d => {
+        let tt = u;
+        const tLand = (-d.vy + Math.sqrt(d.vy * d.vy + 2 * G * (gy - y))) / G;
+        tt = Math.min(tt, tLand);
+        const px = x + d.vx * tt;
+        const py = Math.min(y + d.vy * tt + 0.5 * G * tt * tt, gy - d.size / 2);
+        block(ctx, px, py, d.size, d.color, 1 - clamp01((u - 0.65) / 0.35));
+      });
+    }
+
+    // 白〜灰色の四角い煙。膨らみながら漂い、薄れて消える
+    PARTICLES.smoke.forEach(p => {
+      const v = u - p.delay;
+      if (v < 0 || v > p.life) return;
+      const q = v / p.life;
+      const drift = easeOut(q);
+      const px = x + p.ox + p.vx * drift;
+      const sz = p.size * (0.6 + 1.1 * drift);
+      const py = Math.min(y + p.oy + p.vy * drift - 30 * q, gy - sz / 2);
+      const c = p.shade;
+      block(ctx, px, py, sz, `rgb(${c},${c},${c})`, 0.95 * (1 - q * q),
+        `rgb(${c - 40},${c - 40},${c - 40})`);
+    });
+
+    // 火の粉。勢いよく四方へ飛んで小さくなる
+    PARTICLES.fire.forEach(p => {
+      if (u > p.life) return;
+      const q = u / p.life;
+      const drift = easeOut(q) * p.life;
+      block(ctx, x + p.vx * drift, Math.min(y + p.vy * drift, gy - 3), p.size * (1 - 0.6 * q), p.color, 1);
+    });
+
+    ctx.restore();
+  }
+
+  // 一瞬の白いフラッシュ（高度表示も含め画面全体を覆う）
+  function drawFlash(ctx, et) {
+    const u = et - FUSE;
+    if (u < 0 || u >= 0.12) return;
+    ctx.save();
+    ctx.globalAlpha = 0.85 * (1 - u / 0.12);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+    ctx.restore();
   }
 
   const api = { CHARS_PER_MIN, CLEAR_RATE, CRASH_RATE, KM_PER_CHAR, targetChars, tiltDeg, judge, messageFor, flightPlan, pose, altToPx, pxToAlt, formatAlt, draw };
