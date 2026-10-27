@@ -65,7 +65,40 @@ test('登録内容の検証: 正常値', async () => {
   assert.deepEqual(validateScore({ minutes: 3, correct: 190, miss: 10, nickname: ' a ' }),
     { ok: true, value: { minutes: 3, correct: 190, miss: 10, nickname: 'a' } });
   assert.equal(validateScore({ minutes: 1, correct: 600, miss: 0, nickname: 'a' }).ok, true);   // 上限ちょうど
-  assert.equal(validateScore({ minutes: 5, correct: 1, miss: 0, nickname: 'a' }).ok, true);
+  assert.equal(validateScore({ minutes: 5, correct: 250, miss: 0, nickname: 'a' }).ok, true);
+});
+
+test('登録内容の検証: 打ち上げ成功（クリア）のときだけ登録できる。境界はクリア判定と同じ', async () => {
+  const { validateScore } = await load();
+  const R = require('../js/rocket.js');
+  const v = (minutes, correct, miss) => validateScore({ minutes, correct, miss, nickname: 'a' });
+  for (let m = 1; m <= 5; m++) {
+    const t = 50 * m;
+    // 文字数: 目標ちょうどは可、1文字足りないと不可（100%でも）
+    assert.equal(v(m, t, 0).ok, true, `${m}分 ${t}文字`);
+    assert.deepEqual(v(m, t - 1, 0), { ok: false, error: 'not_cleared' }, `${m}分 ${t - 1}文字`);
+    // 正タイプ率: 95%ちょうどは可、それ未満は不可（miss = correct/19 で 95%）
+    const c = Math.ceil(t / 19) * 19; // 目標以上の19の倍数にして 95% ちょうどを作る
+    assert.equal(v(m, c, c / 19).ok, true, `${m}分 ${c}/${c / 19}`);
+    assert.deepEqual(v(m, c, c / 19 + 1), { ok: false, error: 'not_cleared' }, `${m}分 ${c}/${c / 19 + 1}`);
+  }
+  assert.equal(v(3, 190, 10).ok, true);                                // 95.0%
+  assert.deepEqual(v(3, 949, 51), { ok: false, error: 'not_cleared' }); // 94.9%
+  assert.equal(v(3, 950, 50).ok, true);                                // 95.0%
+  assert.equal(v(3, 150, 7).ok, true);                                 // 150文字 95.5%
+  assert.deepEqual(v(3, 150, 8), { ok: false, error: 'not_cleared' }); // 150文字 94.9%
+  // 宇宙で爆発（約88%）・発射失敗（149文字 100%）・墜落は不可
+  assert.deepEqual(v(3, 200, 27), { ok: false, error: 'not_cleared' });
+  assert.deepEqual(v(3, 149, 0), { ok: false, error: 'not_cleared' });
+  assert.deepEqual(v(3, 200, 100), { ok: false, error: 'not_cleared' });
+  // ゲームのクリア判定と全点で一致
+  for (let m = 1; m <= 5; m++) {
+    for (let correct = 0; correct <= 400; correct += 7) {
+      for (let miss = 0; miss <= 40; miss++) {
+        assert.equal(v(m, correct, miss).ok, R.judge(correct, miss, m).cleared, `${m} ${correct} ${miss}`);
+      }
+    }
+  }
 });
 
 test('登録内容の検証: 不正値を拒否', async () => {
@@ -82,8 +115,9 @@ test('登録内容の検証: 不正値を拒否', async () => {
     [{ correct: 1.5 }, 'invalid_count'],
     [{ correct: 1e300 }, 'invalid_count'],
     [{ correct: 1800, miss: 1 }, 'impossible_count'],  // 3分で 1801 打鍵
-    [{ correct: 189, miss: 10 }, 'rate_too_low'],      // 94.97%
-    [{ correct: 0, miss: 0 }, 'rate_too_low'],
+    [{ correct: 189, miss: 10 }, 'not_cleared'],       // 94.97%
+    [{ correct: 149, miss: 0 }, 'not_cleared'],        // 3分の目標 150 文字に届かない
+    [{ correct: 0, miss: 0 }, 'not_cleared'],
     [{ nickname: 'あ'.repeat(13) }, 'invalid_nickname'],
     [{ nickname: '' }, 'invalid_nickname'],
     [{ nickname: null }, 'invalid_nickname']

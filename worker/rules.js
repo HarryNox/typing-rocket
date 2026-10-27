@@ -1,8 +1,8 @@
 // ランキングの規則（純粋関数）。Worker と単体テストから使う
+import Rocket from '../js/rocket.js'; // クリア判定はゲーム側の judge をそのまま使う
 
 export const MIN_MINUTES = 1;
 export const MAX_MINUTES = 5;
-export const MIN_RATE = 95;              // 登録できる正タイプ率 (%)
 export const MAX_KEYS_PER_MIN = 600;     // これを超える打鍵数は物理的にありえないとみなす
 export const NICKNAME_MAX = 12;
 export const TOP_N = 10;                 // 今週のランキングの表示件数
@@ -73,8 +73,8 @@ export function validateScore(body) {
   if (!Number.isInteger(minutes) || minutes < MIN_MINUTES || minutes > MAX_MINUTES) return { ok: false, error: 'invalid_minutes' };
   if (!isCount(correct) || !isCount(miss)) return { ok: false, error: 'invalid_count' };
   if (correct + miss > MAX_KEYS_PER_MIN * minutes) return { ok: false, error: 'impossible_count' };
-  // 整数で比較して浮動小数の誤差を避ける（0打鍵もここで落ちる）
-  if (correct === 0 || correct * 100 < MIN_RATE * (correct + miss)) return { ok: false, error: 'rate_too_low' };
+  // 登録できるのは打ち上げ成功（クリア）の記録だけ。0打鍵も文字数不足でここで落ちる
+  if (!Rocket.judge(correct, miss, minutes).cleared) return { ok: false, error: 'not_cleared' };
   const nickname = normalizeNickname(body.nickname);
   if (nickname === null) return { ok: false, error: 'invalid_nickname' };
   return { ok: true, value: { minutes, correct, miss, nickname } };

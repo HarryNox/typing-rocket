@@ -92,7 +92,10 @@ async function apiChecks(cur) {
     [{ ...ok, miss: -1 }, 400, 'invalid_count'],
     [{ ...ok, correct: 'many' }, 400, 'invalid_count'],
     [{ ...ok, correct: 1801, miss: 0 }, 400, 'impossible_count'],
-    [{ ...ok, correct: 189 }, 400, 'rate_too_low'],                // 94.97%
+    [{ ...ok, correct: 189 }, 400, 'not_cleared'],                 // 94.97%（宇宙で爆発）
+    [{ ...ok, correct: 200, miss: 27 }, 400, 'not_cleared'],       // 88.1%（宇宙で爆発）
+    [{ ...ok, correct: 149, miss: 0 }, 400, 'not_cleared'],        // 目標 150 文字に 1 足りない（発射失敗）
+    [{ ...ok, correct: 0, miss: 0 }, 400, 'not_cleared'],
     [{ ...ok, nickname: 'あいうえおかきくけこさしす' }, 400, 'invalid_nickname'], // 13文字
     [{ ...ok, nickname: '<script>alert(1)</script>' }, 400, 'invalid_nickname'],
     [{ ...ok, nickname: 'a\u0007b' }, 400, 'invalid_nickname'],
@@ -114,7 +117,7 @@ async function apiChecks(cur) {
   assert.equal((await call('GET', '/api/unknown')).status, 404);
 
   // HTML を含むニックネームは文字として保存される（表示はブラウザ側で確認）
-  p = await call('POST', '/api/scores', { minutes: 5, correct: 100, miss: 0, nickname: '<b>x</b>' }, freshIp());
+  p = await call('POST', '/api/scores', { minutes: 5, correct: 250, miss: 0, nickname: '<b>x</b>' }, freshIp());
   assert.equal(p.status, 201);
 
   // 連続投稿: 同じ IP は 30 秒に 1 回
@@ -174,23 +177,29 @@ async function newPage(browser, collectResourceErrors) {
 
 const text = (page, sel) => page.textContent(sel);
 
-// 1分を選んで課題文を n 文ガイド通りに打ち、ミスを miss 回入れて Enter で集計
-async function play(page, sentences, miss) {
+// 1分を選んで課題文をガイド通りにちょうど chars 文字打ち、ミスを miss 回入れて Enter で集計
+// 1分の目標は 50 文字。既定はクリア（50文字・ミスなし）
+async function play(page, chars = 50, miss = 0) {
   await page.click('#time-buttons button[data-min="1"]');
   await page.keyboard.press('Space');
   await page.clock.runFor(3000);
-  let correct = 0;
-  for (let i = 0; i < sentences; i++) {
-    const keys = await text(page, '#s-romaji');
-    for (const k of keys) await page.keyboard.press(k === "'" ? 'Quote' : k);
+  const press = k => page.keyboard.press(k === "'" ? 'Quote' : k);
+  let next = '';
+  for (let correct = 0; correct < chars;) {
+    const keys = (await text(page, '#s-romaji')).slice(0, chars - correct);
+    for (const k of keys) await press(k);
     correct += keys.length;
+    next = (await text(page, '#s-romaji'))[keys.length] || '';
   }
-  for (let i = 0; i < miss; i++) await page.keyboard.press('v');
+  // 次に打つべきキーと違うキーでミスを入れる
+  const wrong = next === 'v' ? 'q' : 'v';
+  for (let i = 0; i < miss; i++) await page.keyboard.press(wrong);
   await page.keyboard.press('Enter');
   await page.clock.runFor(8000);
   assert.equal(await page.getAttribute('body', 'data-anim-done'), '1');
-  assert.equal(Number(await text(page, '#r-chars')), correct);
-  return correct;
+  assert.equal(Number(await text(page, '#r-chars')), chars);
+  assert.equal(Number(await text(page, '#r-miss')), miss);
+  return chars;
 }
 
 async function browserChecks(browser, cur) {
@@ -220,17 +229,37 @@ async function browserChecks(browser, cur) {
   assert.equal(await page.getAttribute('body', 'data-screen'), 'start');
   assert.equal(await page.evaluate(() => TitleScene.isRunning()), true);
 
-  // 95% 未満: 登録欄は出ず、案内だけ
-  await play(page, 1, 3);
-  const lowRate = await text(page, '#r-rate');
-  assert.equal(await text(page, '#r-entry'), '正タイプ率95%以上で登録できます');
-  assert.equal(await page.$('#r-name'), null);
-  console.log(`  正タイプ率 ${lowRate}: 「${await text(page, '#r-entry')}」 登録欄なし`);
-  await page.screenshot({ path: path.join(SHOTS, 'ranking-result-low-rate.png') });
+  // 打ち上げ失敗（爆発）: 登録欄は出ず、案内だけ
+  const NOTE = '打ち上げに成功すると登録できます';
+  for (const [name, chars, miss, outcome, shot] of [
+    ['宇宙で爆発', 60, 8, 'tilted', 'ranking-gate-tilted.png'],    // 88.2%
+    ['発射失敗', 49, 0, 'nolaunch', 'ranking-gate-nolaunch.png'],  // 1文字足りない・100%
+    ['94.9%', 56, 3, 'tilted', null],                              // 文字数OK・94.9%
+    ['墜落', 50, 20, 'crash', null]
+  ]) {
+    await play(page, chars, miss);
+    assert.equal(await page.getAttribute('body', 'data-outcome'), outcome);
+    assert.equal(await text(page, '#r-entry'), NOTE);
+    assert.equal(await page.$('#r-name'), null);
+    console.log(`  ${name}（${chars}文字 / ${await text(page, '#r-rate')}）: 「${await text(page, '#r-entry')}」 登録欄なし`);
+    if (shot) await page.screenshot({ path: path.join(SHOTS, shot) });
+    await page.click('#retry-btn');
+  }
+
+  // 境界ちょうど（95.0% = 57/60、50文字）はクリアで登録欄が出る
+  await play(page, 57, 3);
+  assert.equal(await page.getAttribute('body', 'data-outcome'), 'clear');
+  assert.equal(await page.isVisible('#r-name'), true);
+  console.log(`  クリア（57文字 / ${await text(page, '#r-rate')}）: 登録欄あり`);
+  await page.click('#retry-btn');
+  await play(page, 50, 0);
+  assert.equal(await page.isVisible('#r-name'), true);
+  await page.screenshot({ path: path.join(SHOTS, 'ranking-gate-clear.png') });
+  console.log('  クリア（50文字ちょうど / 100.0%）: 登録欄あり');
   await page.click('#retry-btn');
 
-  // 95% 以上: 登録 → 今週の順位
-  const n = await play(page, 2, 0);
+  // クリア: 登録 → 今週の順位
+  const n = await play(page, 55, 0);
   assert.equal(await page.isVisible('#r-name'), true);
   assert.equal(await page.inputValue('#r-name'), '');
   await page.screenshot({ path: path.join(SHOTS, 'ranking-result-form.png') });
@@ -251,7 +280,7 @@ async function browserChecks(browser, cur) {
 
   // 次の結果ではニックネームが入った状態。すぐ登録するとレート制限
   await page.click('#retry-btn');
-  await play(page, 2, 0);
+  await play(page);
   assert.equal(await page.inputValue('#r-name'), 'テスト');
   await page.click('#r-submit');
   await page.waitForFunction(() => document.querySelector('#r-entry-msg').textContent.includes('30秒'));
@@ -340,7 +369,7 @@ async function offlineChecks(browser) {
     const page = await newPage(browser, block);
     if (block) await page.route('**/api/**', r => r.abort());
     await page.goto(url);
-    const n = await play(page, 1, 0);
+    const n = await play(page);
     assert.equal(await page.isVisible('#retry-btn'), true);
     if (block) {
       await page.fill('#r-name', 'おふ');

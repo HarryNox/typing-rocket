@@ -4,7 +4,6 @@
   'use strict';
 
   const NICKNAME_MAX = 12;
-  const MIN_RATE = 95;
   const STORE_KEY = 'typing-rocket.nickname';
   const TIMEOUT_MS = 8000;
   const OFFLINE = 'ランキングに接続できません';
@@ -19,7 +18,8 @@
     return t;
   }
 
-  const canRegister = (correct, miss) => correct > 0 && correct * 100 >= MIN_RATE * (correct + miss);
+  // 打ち上げ成功（クリア）のときだけ登録できる。判定は worker/rules.js と同じく Rocket.judge
+  const canRegister = (correct, miss, minutes) => Rocket.judge(correct, miss, minutes).cleared;
 
   // file:// で開いたときは API が無い
   const online = () => typeof location !== 'undefined' && /^https?:$/.test(location.protocol);
@@ -63,8 +63,8 @@
     const gen = ++entryGen;
     box.replaceChildren();
     if (demo) return;
-    if (!canRegister(correct, miss)) {
-      box.append(el('p', { className: 'r-entry-note', textContent: `正タイプ率${MIN_RATE}%以上で登録できます` }));
+    if (!canRegister(correct, miss, minutes)) {
+      box.append(el('p', { className: 'r-entry-note', textContent: '打ち上げに成功すると登録できます' }));
       return;
     }
     if (!online()) {
