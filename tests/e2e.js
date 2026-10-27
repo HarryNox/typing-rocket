@@ -198,6 +198,119 @@ async function countdownAndQuit(browser) {
   await page.close();
 }
 
+// プレイ中に「集計する」→ その時点の記録で結果。目標は選んだ時間のまま
+async function finishEarly(browser) {
+  const page = await newPage(browser);
+  await page.goto(URL);
+  await page.click('#time-buttons button[data-min="2"]');
+
+  // カウント中の Enter・ボタンは何もしない
+  await page.keyboard.press('Space');
+  await page.keyboard.press('Enter');
+  await page.click('#finish-btn');
+  assert.equal(await phase(page), 'countdown');
+  await page.clock.runFor(3000);
+  assert.equal(await phase(page), 'play');
+  console.log('  カウント中の Enter・集計ボタンは無視');
+
+  // 数文字＋ミス1回 → ボタンで集計
+  const g = await text(page, '#s-romaji');
+  for (const k of g.slice(0, 5)) await page.keyboard.press(k);
+  await page.keyboard.press('v');
+  await page.clock.runFor(10 * 1000);
+  await page.screenshot({ path: path.join(SHOTS, '08-playing-finish-btn.png') });
+  await page.click('#finish-btn');
+  assert.equal(await screen(page), 'result');
+  await page.clock.runFor(8000);
+  assert.equal(await page.getAttribute('body', 'data-anim-done'), '1');
+  assert.equal(Number(await text(page, '#r-chars')), 5);
+  assert.equal(Number(await text(page, '#r-miss')), 1);
+  assert.equal(await text(page, '#r-target'), '100');
+  assert.equal(await text(page, '#r-rate'), '83.3%');
+  assert.equal(await page.getAttribute('body', 'data-outcome'), R.judge(5, 1, 2).outcome);
+  console.log(`  ボタンで集計: 文字数=${await text(page, '#r-chars')} 目標=${await text(page, '#r-target')} 率=${await text(page, '#r-rate')} ミス=${await text(page, '#r-miss')}`);
+  await page.screenshot({ path: path.join(SHOTS, '09-result-finish-early.png') });
+
+  // 時間が過ぎても結果はそのまま（タイマーは止まっている）
+  await page.clock.runFor(130 * 1000);
+  assert.equal(Number(await text(page, '#r-chars')), 5);
+
+  // もう一度 → 打鍵0件で Enter 集計
+  await page.click('#retry-btn');
+  assert.equal(await screen(page), 'start');
+  await page.keyboard.press('Space');
+  assert.equal(await text(page, '#hud-chars'), '0');
+  await page.clock.runFor(3000);
+  await page.keyboard.press('Enter');
+  assert.equal(await screen(page), 'result');
+  await page.clock.runFor(8000);
+  assert.equal(await text(page, '#r-chars'), '0');
+  assert.equal(await text(page, '#r-rate'), '—');
+  assert.equal(await text(page, '#r-target'), '100');
+  assert.equal(await page.getAttribute('body', 'data-outcome'), 'nolaunch');
+  console.log('  打鍵0件で Enter 集計: 文字数 0 / 率 — / nolaunch');
+
+  // もう一度 → ミス0件で集計、その後のプレイも時間切れまで正常
+  await page.click('#retry-btn');
+  await page.keyboard.press('Space');
+  await page.clock.runFor(3000);
+  const n = await typeSentence(page);
+  await page.click('#finish-btn');
+  await page.clock.runFor(8000);
+  assert.equal(Number(await text(page, '#r-chars')), n);
+  assert.equal(await text(page, '#r-rate'), '100.0%');
+  assert.equal(await text(page, '#r-miss'), '0');
+  console.log(`  ミス0件で集計: 文字数=${n} 率=100.0%`);
+
+  await page.click('#retry-btn');
+  await page.keyboard.press('Space');
+  await page.clock.runFor(3000 + 121 * 1000 + 8000);
+  assert.equal(await screen(page), 'result');
+  assert.equal(await text(page, '#r-chars'), '0');
+  console.log('  集計後の再プレイ: 時間切れで結果');
+  await page.close();
+}
+
+// 各画面がはみ出さず、縦横とも中央付近にあるか
+async function layout(browser) {
+  for (const [w, h, checkHeight] of [[1280, 800, true], [1440, 900, true], [375, 812, false]]) {
+    const page = await newPage(browser);
+    await page.setViewportSize({ width: w, height: h });
+    const check = async name => {
+      const m = await page.evaluate(() => {
+        const r = document.querySelector('main').getBoundingClientRect();
+        const de = document.documentElement;
+        return { top: r.top, bottom: innerHeight - r.bottom, left: r.left, right: innerWidth - r.right,
+          sw: de.scrollWidth, cw: de.clientWidth, sh: de.scrollHeight, ch: de.clientHeight };
+      });
+      console.log(`  ${w}x${h} ${name}: 上${Math.round(m.top)} 下${Math.round(m.bottom)} 左${Math.round(m.left)} 右${Math.round(m.right)} scroll=${m.sw}x${m.sh}`);
+      assert.ok(m.sw <= m.cw, 'horizontal scroll');
+      assert.ok(Math.abs(m.left - m.right) <= 1);
+      if (checkHeight) {
+        assert.ok(m.sh <= m.ch, 'vertical scroll');
+        assert.ok(Math.abs(m.top - m.bottom) <= 1);
+      }
+      await page.screenshot({ path: path.join(SHOTS, `layout-${w}x${h}-${name}.png`) });
+    };
+    await page.goto(URL);
+    await check('start');
+    await page.keyboard.press('Space');
+    await check('countdown');
+    await page.clock.runFor(3000);
+    await typeSentence(page);
+    const g = await text(page, '#s-romaji');
+    for (const k of g.slice(0, 4)) await page.keyboard.press(k);
+    await check('play');
+    await page.click('#finish-btn');
+    await page.clock.runFor(8000);
+    await check('result');
+    await page.goto(URL + '?demo=clear');
+    await page.clock.runFor(9000);
+    await check('result-clear');
+    await page.close();
+  }
+}
+
 async function demo(browser, query, expected, midShots) {
   const page = await newPage(browser);
   await page.goto(URL + query);
@@ -223,6 +336,12 @@ async function demo(browser, query, expected, midShots) {
 
     console.log('[カウントダウンとタイトルへ戻る]');
     await countdownAndQuit(browser);
+
+    console.log('[集計ボタン]');
+    await finishEarly(browser);
+
+    console.log('[レイアウト]');
+    await layout(browser);
 
     console.log('[4パターン演出]');
     const patterns = [

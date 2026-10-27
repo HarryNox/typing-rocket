@@ -150,7 +150,9 @@
     if (Date.now() >= state.endAt) finishGame();
   }
 
+  // 時間切れ、またはプレイ中の「集計する」で結果へ。目標文字数は選んだ時間のまま
   function finishGame() {
+    if (state.phase !== 'play') return;
     clearInterval(state.timer);
     setPhase('result');
     showResult(state.correct, state.miss, state.minutes);
@@ -164,6 +166,11 @@
     }
     if (e.key === 'Escape') {
       quitGame();
+      return;
+    }
+    if (e.key === 'Enter' && !e.isComposing && (state.phase === 'countdown' || state.phase === 'play')) {
+      e.preventDefault(); // フォーカスの残ったボタンが押されないように。カウント中は何もしない
+      if (!e.repeat) finishGame();
       return;
     }
     if (state.phase !== 'play') return;
@@ -190,6 +197,7 @@
 
   $('start-btn').addEventListener('click', startCountdown);
   $('quit-btn').addEventListener('click', quitGame);
+  $('finish-btn').addEventListener('click', finishGame);
 
   // ---------- 結果画面 ----------
   let raf = 0;
