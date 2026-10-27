@@ -147,6 +147,21 @@ kbd {
 .quit-btn { color: #444; }
 .play-actions kbd { font-size: 0.85rem; }
 
+/* 調子を表すロケット（飾り）。ボタン列のすぐ左に重ねて置き、レイアウトには影響させない。操作は通す */
+.play-actions { position: relative; }
+.play-status {
+  position: absolute;
+  top: 50%;
+  right: calc(100% + 8px);
+  transform: translateY(-50%);
+  width: 44px;
+  height: 64px;
+  min-width: 0;
+  border: none;
+  pointer-events: none;
+}
+@media (max-width: 600px) { .play-status { display: none; } }
+
 .hud dt { font-size: 1rem; color: #666; }
 .hud dd { margin: 0; font-size: 2.3rem; line-height: 1.3; font-variant-numeric: tabular-nums; }
 .hud small { font-size: 1rem; color: #666; }

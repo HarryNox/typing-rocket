@@ -54,6 +54,8 @@
           <div><dt>正タイプ率</dt><dd><span id="hud-rate">—</span> <small>(目標 95%)</small></dd></div>
         </dl>
         <div class="play-actions">
+          <!-- 調子の表示（飾り）。オーラ = 好調、煙 = 正タイプ率かペースが足りない -->
+          <canvas id="play-status" class="play-status" aria-hidden="true"></canvas>
           <button type="button" id="finish-btn">集計する <kbd>Enter</kbd></button>
           <button type="button" id="quit-btn" class="quit-btn">タイトルへ戻る <kbd>Esc</kbd></button>
         </div>
@@ -123,6 +125,7 @@
   <script src="js/sentences.js"></script>
   <script src="js/keyboard.js"></script>
   <script src="js/rocket.js"></script>
+  <script src="js/status.js"></script>
   <script src="js/drift.js"></script>
   <script src="js/title.js"></script>
   <script src="js/ranking.js"></script>

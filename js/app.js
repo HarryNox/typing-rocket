@@ -30,6 +30,7 @@
     document.body.dataset.screen = id;
     if (id === 'start') TitleScene.start($('title-scene'));
     else TitleScene.stop();
+    if (id !== 'play') PlayStatus.stop(); // 集計・タイトルへ戻ると必ず止める
   }
 
   function setPhase(phase) {
@@ -136,6 +137,7 @@
     $('ime-warn').hidden = true;
     setPhase('countdown');
     show('play');
+    PlayStatus.start($('play-status'));
     if (document.activeElement) document.activeElement.blur(); // 隠れたボタンがキーで押されないように
     nextSentence();
     renderHud();
@@ -174,6 +176,11 @@
 
   function tick() {
     renderHud();
+    const totalMs = state.minutes * 60 * 1000;
+    PlayStatus.update({
+      correct: state.correct, miss: state.miss,
+      elapsedMs: totalMs - (state.endAt - Date.now()), totalMs, target: Rocket.targetChars(state.minutes)
+    });
     if (Date.now() >= state.endAt) finishGame();
   }
 

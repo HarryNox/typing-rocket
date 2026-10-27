@@ -439,6 +439,160 @@ async function layout(browser) {
   }
 }
 
+// プレイ画面右上の調子表示: 序盤はニュートラル、好調でオーラ、ミス・ペース不足で煙
+const statusOf = page => page.evaluate(() => ({
+  state: document.querySelector('#play-status').dataset.state,
+  running: PlayStatus.isRunning()
+}));
+
+// 表示がボタン・数字・課題文・キーボードと重ならず、操作も受け取らない
+async function statusLayout(page, where) {
+  const r = await page.evaluate(() => {
+    const box = el => { const b = el.getBoundingClientRect(); return { x: b.left, y: b.top, r: b.right, b: b.bottom, name: el.id || el.className.baseVal || el.className || el.tagName }; };
+    const others = [...document.querySelectorAll('.hud > div, #hud-time, #hud-chars, #hud-target, #hud-rate, #finish-btn, #quit-btn, .sentence, #kb svg')];
+    const c = document.querySelector('#play-status');
+    return { c: box(c), others: others.map(box), pe: getComputedStyle(c).pointerEvents, vis: getComputedStyle(c).visibility, tab: c.tabIndex };
+  });
+  assert.ok(r.c.r - r.c.x > 0 && r.c.b - r.c.y > 0, `${where}: 表示されていない`);
+  for (const o of r.others) {
+    const hit = r.c.x < o.r && o.x < r.c.r && r.c.y < o.b && o.y < r.c.b;
+    assert.ok(!hit, `${where}: ${o.name} と重なる ${JSON.stringify([r.c, o])}`);
+  }
+  assert.equal(r.vis, 'visible', `${where}: 隠れている`);
+  assert.equal(r.pe, 'none');
+  assert.equal(r.tab, -1);
+  console.log(`  ${where}: 調子表示 ${Math.round(r.c.r - r.c.x)}x${Math.round(r.c.b - r.c.y)} at (${Math.round(r.c.x)},${Math.round(r.c.y)}) は ${r.others.length} 要素と重ならない`);
+}
+
+// ガイド通りに n 打鍵（文をまたいでもよい）
+async function typeN(page, n) {
+  for (let done = 0; done < n;) {
+    const rest = await page.evaluate(() => {
+      const r = document.querySelector('#s-romaji'), d = r.querySelector('.done');
+      return r.textContent.slice(d ? d.textContent.length : 0);
+    });
+    for (const k of rest.slice(0, n - done)) { await page.keyboard.press(k === "'" ? 'Quote' : k); done++; }
+  }
+}
+
+async function playStatus(browser) {
+  const page = await newPage(browser);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(URL);
+  const shot = async name => {
+    await page.clock.runFor(800); // 切り替え直後のフェードを待ってから撮る
+    await page.screenshot({ path: path.join(SHOTS, `play-rocket-${name}.png`) });
+    await page.locator('.play-top').screenshot({ path: path.join(SHOTS, `play-rocket-${name}-hud.png`) });
+  };
+  const expectState = async (want, where) => {
+    const s = await statusOf(page);
+    console.log(`  ${where}: state=${s.state} running=${s.running} 文字数=${await text(page, '#hud-chars')} 率=${await text(page, '#hud-rate')} 残り=${await text(page, '#hud-time')}`);
+    assert.equal(s.state, want, where);
+  };
+  const typeKeys = n => typeN(page, n);
+
+  await page.click('#time-buttons button[data-min="1"]');
+  await page.keyboard.press('Space');
+  await expectState('neutral', 'カウント中');
+  assert.equal((await statusOf(page)).running, true);
+  await page.clock.runFor(3000);
+
+  // 序盤: 数打鍵・数秒ではニュートラル
+  await typeKeys(6);
+  await page.clock.runFor(2000);
+  await expectState('neutral', '序盤（2秒・6打鍵）');
+  await shot('neutral');
+  await statusLayout(page, '1280x800');
+
+  // 好調: 速く・ミスなし
+  await typeKeys(24);
+  await page.clock.runFor(3000 + 1600);
+  await expectState('aura', '好調（30打鍵・ミス0）');
+  await shot('aura');
+
+  // ミス多め: 正タイプ率 95% 未満（ペースは足りている）
+  for (let i = 0; i < 3; i++) await page.keyboard.press('v');
+  await page.clock.runFor(1700);
+  await expectState('smoke', 'ミス多め（30/33）');
+  await shot('smoke-miss');
+
+  // さらに時間が経ってペースも不足 → 濃い煙
+  await page.clock.runFor(30 * 1000);
+  await expectState('smoke-heavy', 'ミス多め＋ペース不足');
+  await shot('smoke-heavy');
+
+  // 集計で止まる
+  await page.keyboard.press('Enter');
+  assert.equal(await screen(page), 'result');
+  assert.equal((await statusOf(page)).running, false, '集計後もループが残っている');
+  await page.clock.runFor(8000);
+
+  // ゆっくり打鍵: 率 100% でもペース不足なら煙
+  await page.click('#retry-btn');
+  await page.keyboard.press('Space');
+  await page.clock.runFor(3000);
+  for (let i = 0; i < 12; i++) { await typeKeys(1); await page.clock.runFor(1500); }
+  await page.clock.runFor(1600);
+  await expectState('smoke', 'ゆっくり（12打鍵・約20秒）');
+  assert.equal(await text(page, '#hud-rate'), '100.0%');
+  await shot('smoke-slow');
+
+  // Esc で止まる。時間切れでも止まる
+  await page.keyboard.press('Escape');
+  assert.equal((await statusOf(page)).running, false, 'Esc 後もループが残っている');
+  await page.keyboard.press('Space');
+  await page.clock.runFor(3000);
+  assert.equal((await statusOf(page)).running, true);
+  await page.click('#quit-btn');
+  assert.equal((await statusOf(page)).running, false, 'ボタンで戻った後もループが残っている');
+  await page.keyboard.press('Space');
+  await page.clock.runFor(3000 + 61 * 1000);
+  assert.equal(await screen(page), 'result');
+  assert.equal((await statusOf(page)).running, false, '時間切れ後もループが残っている');
+  console.log('  集計・Esc・ボタン・時間切れのあとは描画ループなし');
+
+  // 1440x900 でも重ならない。375px 幅では出さない
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.click('#retry-btn');
+  await page.keyboard.press('Space');
+  await page.clock.runFor(3000);
+  await typeKeys(3);
+  await statusLayout(page, '1440x900');
+  await page.screenshot({ path: path.join(SHOTS, 'play-rocket-1440x900.png') });
+  // HUD の数字が伸びて重なりそうなときは隠し、戻れば出す
+  const vis = () => page.evaluate(() => getComputedStyle(document.querySelector('#play-status')).visibility);
+  const note = await page.evaluate(() => { const e = document.querySelector('.hud small'); const t = e.textContent; e.textContent = '(目標 95%) ' + 'x'.repeat(30); return t; });
+  await page.clock.runFor(200);
+  assert.equal(await vis(), 'hidden');
+  await page.evaluate(t => { document.querySelector('.hud small').textContent = t; }, note);
+  await page.clock.runFor(200);
+  assert.equal(await vis(), 'visible');
+  console.log('  HUD と重なりそうなときは隠す → 戻れば表示');
+  await page.setViewportSize({ width: 375, height: 812 });
+  assert.equal(await page.isVisible('#play-status'), false);
+  const sw = await page.evaluate(() => document.documentElement.scrollWidth);
+  assert.ok(sw <= 375, 'horizontal scroll');
+  console.log('  375px 幅では非表示、横スクロールなし');
+  await page.keyboard.press('Escape');
+  await page.close();
+
+  // 動きを減らす設定: ループは回さず、状態の静止画だけ描き直す
+  const rm = await newPage(browser);
+  await rm.emulateMedia({ reducedMotion: 'reduce' });
+  await rm.setViewportSize({ width: 1280, height: 800 });
+  await rm.goto(URL);
+  await rm.click('#time-buttons button[data-min="1"]');
+  await rm.keyboard.press('Space');
+  await rm.clock.runFor(3000);
+  await typeN(rm, 12);
+  await rm.clock.runFor(5000 + 1600); // 判定開始の5秒 + 切り替え待ち
+  const s = await statusOf(rm);
+  console.log(`  prefers-reduced-motion: state=${s.state} running=${s.running}`);
+  assert.deepEqual(s, { state: 'aura', running: false });
+  await rm.screenshot({ path: path.join(SHOTS, 'play-rocket-reduced-motion.png') });
+  await rm.close();
+}
+
 async function demo(browser, query, expected, midShots) {
   const page = await newPage(browser);
   await page.goto(URL + query);
@@ -470,6 +624,9 @@ async function demo(browser, query, expected, midShots) {
 
     console.log('[キーボード図と指ガイド]');
     await keyboardGuide(browser);
+
+    console.log('[調子表示ロケット]');
+    await playStatus(browser);
 
     console.log('[レイアウト]');
     await layout(browser);
