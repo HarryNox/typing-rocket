@@ -188,20 +188,13 @@
 
     // 地面と発射台
     const gy = groundY + camY;
-    if (gy < H) {
-      ctx.fillStyle = '#b9b29f';
-      ctx.fillRect(-10, gy, W + 20, H - gy + 10);
-      ctx.fillStyle = '#222';
-      ctx.fillRect(0, gy, W, 2);
-      ctx.fillRect(W / 2 - 40 - camX, gy - 5, 80, 5);
-      ctx.fillRect(W / 2 - 50 - camX, gy - 120, 4, 115);
-    }
+    if (gy < H) drawGround(ctx, W, H, Math.round(W / 2 - camX), Math.round(gy));
 
-    const rx = W / 2 + s.x - camX;
-    const ry = groundY - s.y + camY;
+    const rx = Math.round(W / 2 + s.x - camX);
+    const ry = Math.round(groundY - s.y + camY);
 
     // 地上で倒れた時に地面へめり込まないよう持ち上げる
-    const lift = s.y === 0 ? 14 * Math.sin(s.angle * Math.PI / 180) : 0;
+    const lift = s.y === 0 ? 24 * Math.sin(s.angle * Math.PI / 180) : 0;
     if (s.exploded) {
       const a = s.angle * Math.PI / 180;
       const cx = rx + 44 * Math.sin(a);
@@ -214,7 +207,7 @@
       }
       drawExplosion(ctx, cx, cy, gy, s.explodeT);
     } else {
-      const jitter = s.flame > 0 && s.y < 5 ? Math.sin(t * 60) * 1.5 : 0;
+      const jitter = s.flame > 0 && s.y < 5 ? Math.round(Math.sin(t * 60) * 1.5) : 0;
       drawRocket(ctx, rx + jitter, ry - lift, s.angle, s.flame, t);
     }
     ctx.restore();
@@ -233,9 +226,122 @@
     return s;
   }
 
-  // 線画風の簡素なロケット（原点 = 機体の底、上向き）
+  // ---------- ロケットと発射台（ドット絵調） ----------
+  const DOT = 4; // 1ドットの大きさ(px)。爆発の粒と同じく粗い格子にする
+
+  // 1文字 = 1ドット。'.' は透明
+  const ROCKET_MAP = [
+    '.....KK.....',
+    '....KRDK....',
+    '....KRDK....',
+    '...KRRRDK...',
+    '..KRRRRRDK..',
+    '..KKKKKKKK..',
+    '..KWWWWWSK..',
+    '..KWWWWWSK..',
+    '..KWKKKKSK..',
+    '..KWKLBKSK..',
+    '..KWKBBKSK..',
+    '..KWKKKKSK..',
+    '..KWWWWWSK..',
+    '..KRRRRRDK..',
+    '..KWWWWWSK..',
+    '.KKWWWWWSKK.',
+    'KRKWWWWWSKDK',
+    'KRKWWWWWSKDK',
+    'KRKWWWWWSKDK',
+    'KRKWWWWWSKDK',
+    'KKKKKKKKKKKK',
+    '...KGGGGK...'
+  ];
+  const ROCKET_COLORS = { K: '#222', W: '#fafaf5', S: '#d6d3c7', R: '#b0432c', D: '#7e2f1f', B: '#5d7a8c', L: '#cfe0ea', G: '#6b6b6b' };
+  const ROCKET_WHITE = { K: '#9a9a9a', W: '#fff', S: '#fff', R: '#fff', D: '#fff', B: '#fff', L: '#fff', G: '#fff' };
+  const FLAME_ROWS = 10;
+
+  // 鉄骨タワー（上に赤い標識灯、X字の筋交い）
+  const TOWER_MAP = ['..RR..', 'KKKKKK'].concat(...Array(7).fill(['KM..MK', 'K.MM.K', 'KM..MK', 'KKKKKK']));
+  const TOWER_COLORS = { K: '#222', M: '#7a7a74', R: '#b0432c' };
+
+  function paintMap(ctx, rows, colors, x, y, size) {
+    rows.forEach((row, j) => {
+      for (let i = 0; i < row.length; i++) {
+        const c = colors[row[i]];
+        if (!c) continue;
+        ctx.fillStyle = c;
+        ctx.fillRect(x + i * size, y + j * size, size, size);
+      }
+    });
+  }
+
+  // 地面（土）と発射台。ox は発射台の中心、oy は地表の y（どちらも整数 px）
+  function drawGround(ctx, W, H, ox, oy) {
+    ctx.fillStyle = '#b9b29f';
+    ctx.fillRect(-10, oy, W + 20, H - oy + 10);
+    // 土の粒。ワールド座標で固定した模様にして、カメラが動いても一緒に流れるようにする
+    const i0 = Math.floor(-ox / DOT) - 3, i1 = Math.ceil((W - ox) / DOT) + 3;
+    for (let i = i0; i <= i1; i++) {
+      for (let j = 0; oy + j * DOT < H + 10; j++) {
+        let c = null;
+        if (j === 0) c = '#8a7a5a';
+        else {
+          const r = Math.sin(i * 12.9898 + j * 78.233) * 43758.5453;
+          const h = r - Math.floor(r);
+          if (h > 0.93) c = '#a3946f';
+          else if (h < 0.03) c = '#8a7a5a';
+        }
+        if (c) { ctx.fillStyle = c; ctx.fillRect(ox + i * DOT, oy + j * DOT, DOT, DOT); }
+      }
+    }
+    // コンクリートの台座（地表と同じ高さ）。継ぎ目と、ロケットの真下に炎の逃げ溝
+    for (let i = -17; i <= 11; i++) {
+      for (let j = 0; j < 3; j++) {
+        let c = j === 0 ? '#a19f96' : '#85837b';
+        if (j > 0 && (i + 17) % 6 === 0) c = '#6a6862';
+        if (j > 0 && i >= -3 && i <= 2) c = '#3a3936';
+        if (i === -17 || i === 11) c = '#5e5c57';
+        ctx.fillStyle = c;
+        ctx.fillRect(ox + i * DOT, oy + j * DOT, DOT, DOT);
+      }
+    }
+    paintMap(ctx, TOWER_MAP, TOWER_COLORS, ox - 16 * DOT, oy - TOWER_MAP.length * DOT, DOT);
+    // ロケットへ伸びる腕
+    paintMap(ctx, ['KKK', 'M..'], TOWER_COLORS, ox - 10 * DOT, oy - 15 * DOT, DOT);
+  }
+
+  // 噴射炎（ドット単位）。中心ほど明るく、行ごとに幅が揺らぐ
+  function paintFlame(octx, top, flame, t) {
+    const len = Math.min(FLAME_ROWS, Math.round((5 + 2 * Math.sin(t * 40)) * flame + 1.5));
+    for (let r = 0; r < len; r++) {
+      const wob = Math.sin(t * 31 + r * 1.7) > 0.4 ? 1 : 0;
+      const hw = Math.max(1, Math.round(3 * (1 - r / len) + 0.4) - (r > 0 ? wob : 0));
+      for (let dx = -hw; dx < hw; dx++) {
+        const edge = dx === -hw || dx === hw - 1;
+        let c = r < len * 0.45 ? '#fff3c4' : '#f6c453';
+        if (edge) c = '#e08a3c';
+        if (r === len - 1) c = '#b0432c';
+        octx.fillStyle = c;
+        octx.fillRect(6 + dx, top + r, 1, 1);
+      }
+    }
+  }
+
+  let rocketCanvas = null;
+
+  // ドット絵のロケット（原点 = 機体の底、上向き）
+  // 1ドット = 1px の小さな画像に描いてから、補間なしで拡大・回転して貼るので傾いてもにじまない
   // fx: 爆発直前用。white で白塗り、(cx, cy) を中心に scale 倍に膨らませる
   function drawRocket(ctx, x, y, angle, flame, t, fx) {
+    const cols = ROCKET_MAP[0].length, rows = ROCKET_MAP.length;
+    if (!rocketCanvas) {
+      rocketCanvas = ctx.canvas.ownerDocument.createElement('canvas');
+      rocketCanvas.width = cols;
+      rocketCanvas.height = rows + FLAME_ROWS;
+    }
+    const octx = rocketCanvas.getContext('2d');
+    octx.clearRect(0, 0, rocketCanvas.width, rocketCanvas.height);
+    paintMap(octx, ROCKET_MAP, fx && fx.white ? ROCKET_WHITE : ROCKET_COLORS, 0, 0, 1);
+    if (flame > 0) paintFlame(octx, rows, flame, t);
+
     ctx.save();
     if (fx) {
       ctx.translate(fx.cx, fx.cy);
@@ -244,39 +350,8 @@
     }
     ctx.translate(x, y);
     ctx.rotate(angle * Math.PI / 180);
-    ctx.lineWidth = 2;
-    ctx.lineJoin = 'round';
-    ctx.strokeStyle = fx && fx.white ? '#9a9a9a' : '#222';
-    if (flame > 0) {
-      const len = (20 + 8 * Math.sin(t * 40)) * flame + 6;
-      ctx.fillStyle = '#e08a3c';
-      ctx.beginPath();
-      ctx.moveTo(-8, 0); ctx.lineTo(0, len); ctx.lineTo(8, 0); ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-    }
-    // 翼
-    ctx.fillStyle = fx && fx.white ? '#ffffff' : '#b0432c';
-    ctx.beginPath();
-    ctx.moveTo(-13, -20); ctx.lineTo(-23, 0); ctx.lineTo(-13, 0); ctx.closePath();
-    ctx.moveTo(13, -20); ctx.lineTo(23, 0); ctx.lineTo(13, 0); ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-    // 胴体
-    ctx.fillStyle = fx && fx.white ? '#ffffff' : '#fafaf5';
-    ctx.beginPath();
-    ctx.moveTo(-13, 0); ctx.lineTo(-13, -58);
-    ctx.lineTo(0, -88); ctx.lineTo(13, -58);
-    ctx.lineTo(13, 0); ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-    // 胴体の継ぎ目と窓
-    ctx.beginPath();
-    ctx.moveTo(-13, -58); ctx.lineTo(13, -58);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(0, -40, 5, 0, Math.PI * 2);
-    ctx.stroke();
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(rocketCanvas, -cols / 2 * DOT, -rows * DOT, cols * DOT, rocketCanvas.height * DOT);
     ctx.restore();
   }
 
