@@ -1,0 +1,199 @@
+// 画面遷移・タイピング処理
+(function () {
+  'use strict';
+
+  const $ = id => document.getElementById(id);
+
+  // デバッグ用: ?demo=<名前> で結果演出だけを再生する（README参照）
+  const DEMOS = {
+    nolaunch: { min: 3, correct: 100, miss: 3 },   // 文字数不足
+    crash80: { min: 3, correct: 200, miss: 86 },   // 正タイプ率 約70%
+    tilt: { min: 3, correct: 200, miss: 27 },      // 正タイプ率 約88%
+    clear: { min: 3, correct: 220, miss: 4 }       // 正タイプ率 約98%
+  };
+
+  const state = {
+    minutes: 3,
+    correct: 0,
+    miss: 0,
+    endAt: 0,
+    timer: 0,
+    order: [],
+    sentenceNo: 0,
+    matcher: null,
+    playing: false
+  };
+
+  function show(id) {
+    ['start', 'play', 'result'].forEach(s => { $(s).hidden = s !== id; });
+    document.body.dataset.screen = id;
+  }
+
+  function formatRate(correct, total) {
+    if (total === 0) return '—';
+    return (Math.floor(correct / total * 1000) / 10).toFixed(1) + '%';
+  }
+
+  function formatTime(ms) {
+    const sec = Math.ceil(Math.max(0, ms) / 1000);
+    return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+  }
+
+  // ---------- 開始画面 ----------
+  function selectMinutes(min) {
+    state.minutes = min;
+    document.querySelectorAll('#time-buttons button').forEach(b => {
+      b.classList.toggle('selected', Number(b.dataset.min) === min);
+    });
+    $('goal-chars').textContent = Rocket.targetChars(min);
+  }
+
+  $('time-buttons').addEventListener('click', e => {
+    const b = e.target.closest('button[data-min]');
+    if (b) selectMinutes(Number(b.dataset.min));
+  });
+
+  // ---------- プレイ画面 ----------
+  function shuffle(arr) {
+    const a = arr.slice();
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+  }
+
+  function nextSentence() {
+    if (state.sentenceNo % SENTENCES.length === 0) state.order = shuffle(SENTENCES);
+    const s = state.order[state.sentenceNo % SENTENCES.length];
+    state.sentenceNo++;
+    state.matcher = new Romaji.Matcher(s.reading);
+    $('s-text').textContent = s.text;
+    renderSentence();
+  }
+
+  function renderSentence() {
+    const m = state.matcher;
+    const k = m.kanaDone();
+    const g = m.guide();
+    const kana = $('s-kana');
+    kana.replaceChildren(span(m.reading.slice(0, k), 'done'), document.createTextNode(m.reading.slice(k)));
+    $('s-romaji').replaceChildren(span(g.typed, 'done'), document.createTextNode(g.rest));
+  }
+
+  function span(text, cls) {
+    const el = document.createElement('span');
+    el.className = cls;
+    el.textContent = text;
+    return el;
+  }
+
+  function renderHud() {
+    $('hud-time').textContent = formatTime(state.endAt - Date.now());
+    $('hud-chars').textContent = state.correct;
+    $('hud-rate').textContent = formatRate(state.correct, state.correct + state.miss);
+  }
+
+  function startGame() {
+    state.correct = 0;
+    state.miss = 0;
+    state.sentenceNo = 0;
+    state.playing = true;
+    state.endAt = Date.now() + state.minutes * 60 * 1000;
+    $('hud-target').textContent = Rocket.targetChars(state.minutes);
+    $('ime-warn').hidden = true;
+    show('play');
+    nextSentence();
+    renderHud();
+    state.timer = setInterval(tick, 100);
+  }
+
+  function tick() {
+    renderHud();
+    if (Date.now() >= state.endAt) finishGame();
+  }
+
+  function finishGame() {
+    clearInterval(state.timer);
+    state.playing = false;
+    showResult(state.correct, state.miss, state.minutes);
+  }
+
+  document.addEventListener('keydown', e => {
+    if (!state.playing) return;
+    if (e.isComposing || e.key === 'Process') {
+      $('ime-warn').hidden = false;
+      return;
+    }
+    if (e.ctrlKey || e.metaKey || e.altKey || e.key.length !== 1 || e.key === ' ') return;
+    e.preventDefault();
+    const ok = state.matcher.input(e.key.toLowerCase());
+    if (ok) {
+      state.correct++;
+    } else {
+      state.miss++;
+      const box = document.querySelector('.sentence');
+      box.classList.remove('flash');
+      void box.offsetWidth; // アニメーションを再生し直す
+      box.classList.add('flash');
+    }
+    if (state.matcher.done) nextSentence();
+    else renderSentence();
+    renderHud();
+  });
+
+  $('start-btn').addEventListener('click', startGame);
+
+  // ---------- 結果画面 ----------
+  let raf = 0;
+
+  function showResult(correct, miss, minutes) {
+    const j = Rocket.judge(correct, miss, minutes);
+    const plan = Rocket.flightPlan(j);
+    const msg = Rocket.messageFor(j);
+    show('result');
+    document.body.dataset.outcome = j.outcome;
+    $('result-panel').hidden = true;
+    $('result-panel').className = 'result-panel ' + (j.cleared ? 'clear' : 'fail');
+    $('r-title').textContent = msg.title;
+    $('r-detail').textContent = msg.detail;
+    $('r-chars').textContent = j.correct;
+    $('r-target').textContent = j.target;
+    $('r-rate').textContent = formatRate(j.correct, j.total);
+    $('r-miss').textContent = j.miss;
+    $('r-alt').textContent = Rocket.formatAlt(plan.peakAltM);
+
+    const ctx = $('sky').getContext('2d');
+    const t0 = performance.now();
+    cancelAnimationFrame(raf);
+    const frame = now => {
+      const t = (now - t0) / 1000;
+      const s = Rocket.draw(ctx, plan, t);
+      if (s.done) {
+        $('result-panel').hidden = false;
+        document.body.dataset.animDone = '1';
+      } else {
+        raf = requestAnimationFrame(frame);
+      }
+    };
+    document.body.dataset.animDone = '';
+    raf = requestAnimationFrame(frame);
+  }
+
+  $('retry-btn').addEventListener('click', () => {
+    cancelAnimationFrame(raf);
+    show('start');
+  });
+
+  // ---------- 初期化 ----------
+  const params = new URLSearchParams(location.search);
+  const demo = DEMOS[params.get('demo')];
+  if (demo) {
+    const num = (key, def) => (params.has(key) ? Number(params.get(key)) : def);
+    const min = num('min', demo.min);
+    selectMinutes(min);
+    showResult(num('correct', demo.correct), num('miss', demo.miss), min);
+  } else {
+    show('start');
+  }
+})();

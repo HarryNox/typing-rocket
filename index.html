@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>タイピング・ロケット</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main>
+    <h1>タイピング・ロケット 🚀</h1>
+
+    <!-- 開始画面 -->
+    <section id="start" class="screen">
+      <p>制限時間を選んでください</p>
+      <div id="time-buttons" class="time-buttons">
+        <button type="button" data-min="1">1分</button>
+        <button type="button" data-min="2">2分</button>
+        <button type="button" data-min="3" class="selected">3分</button>
+        <button type="button" data-min="4">4分</button>
+        <button type="button" data-min="5">5分</button>
+      </div>
+      <p class="goal">クリア目標：<strong id="goal-chars">150</strong> 文字以上 かつ 正タイプ率 <strong>95%</strong> 以上</p>
+      <p class="note">表示されたひらがなをローマ字で入力します（半角英数モードで入力してください）。</p>
+      <button type="button" id="start-btn" class="primary">スタート</button>
+    </section>
+
+    <!-- プレイ画面 -->
+    <section id="play" class="screen" hidden>
+      <div class="hud">
+        <div>残り時間<span id="hud-time">3:00</span></div>
+        <div>文字数<span id="hud-chars">0</span><small>/ <span id="hud-target">150</span></small></div>
+        <div>正タイプ率<span id="hud-rate">—</span><small>目標 95%</small></div>
+      </div>
+      <div class="sentence">
+        <div id="s-text" class="s-text"></div>
+        <div id="s-kana" class="s-kana"></div>
+        <div id="s-romaji" class="s-romaji"></div>
+      </div>
+      <p id="ime-warn" class="warn" hidden>日本語入力がオンになっています。半角英数に切り替えてください。</p>
+    </section>
+
+    <!-- 結果画面 -->
+    <section id="result" class="screen" hidden>
+      <canvas id="sky" width="480" height="520"></canvas>
+      <div id="result-panel" class="result-panel" hidden>
+        <h2 id="r-title"></h2>
+        <p id="r-detail"></p>
+        <table>
+          <tr><th>文字数</th><td><span id="r-chars"></span> 文字</td><td class="sub">目標 <span id="r-target"></span> 文字以上</td></tr>
+          <tr><th>正タイプ率</th><td><span id="r-rate"></span></td><td class="sub">目標 95% 以上</td></tr>
+          <tr><th>ミス</th><td><span id="r-miss"></span> 回</td><td class="sub"></td></tr>
+          <tr><th>到達高度</th><td colspan="2"><span id="r-alt"></span></td></tr>
+        </table>
+        <button type="button" id="retry-btn" class="primary">もう一度</button>
+      </div>
+    </section>
+  </main>
+
+  <script src="js/romaji.js"></script>
+  <script src="js/sentences.js"></script>
+  <script src="js/rocket.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
