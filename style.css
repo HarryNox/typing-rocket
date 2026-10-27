@@ -213,6 +213,76 @@ canvas {
 .result-panel td { font-size: 1.25rem; }
 .result-panel td.sub { color: #888; font-size: 0.9rem; padding-right: 0; }
 
+/* タイトル画面のランキングへの入口 */
+.ranking-btn { display: block; width: 100%; margin-top: 12px; font-size: 1rem; padding: 8px; }
+
+/* 結果画面の登録欄 */
+.r-entry { margin-top: 18px; }
+.r-entry:empty { display: none; }
+.r-entry h3 { margin: 0 0 6px; font-size: 1rem; font-weight: normal; color: #666; }
+.r-entry-form label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.r-entry-row { display: flex; }
+.r-entry-row input {
+  flex: 1 1 auto;
+  min-width: 0;
+  font: inherit;
+  border: 1px solid #222;
+  border-radius: 0;
+  padding: 8px 10px;
+  background: #fff;
+}
+.r-entry-row button { margin-left: -1px; border-radius: 0; }
+.r-entry-row button:disabled { color: #888; cursor: default; }
+.r-entry-note, .r-entry-msg, .r-entry-done { margin: 6px 0 0; font-size: 1rem; color: #666; }
+.r-entry-done { color: #222; font-size: 1.1rem; }
+.r-entry-msg:empty { display: none; }
+.result-panel .r-entry + button.primary { margin-top: 20px; }
+
+/* ランキング画面 */
+.rk-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 18px;
+}
+.rk-head h2 { margin: 0; font-size: 1.6rem; }
+.rk-head button { font-size: 1rem; padding: 8px 14px; }
+
+.tabs { display: flex; border-bottom: 1px solid #222; margin-bottom: 18px; }
+.tabs button { border-radius: 0; border-bottom: none; margin-left: -1px; padding: 8px 22px; }
+.tabs button:first-child { margin-left: 0; }
+.tabs button.selected { background: #222; color: #f3f1ea; }
+
+#rk-minutes button { font-size: 1rem; padding: 6px 18px; }
+
+.rk-period { margin: 14px 0 0; font-size: 1rem; display: flex; flex-wrap: wrap; gap: 4px 20px; }
+.rk-reset { color: #888; font-size: 0.9rem; }
+.rk-msg { margin: 12px 0 0; color: #666; font-size: 1rem; }
+.rk-msg:empty { display: none; }
+
+.rk-table { margin-top: 12px; border-collapse: collapse; width: 100%; background: #fff; border: 1px solid #bbb; }
+.rk-table th, .rk-table td {
+  padding: 4px 12px;
+  text-align: left;
+  border-bottom: 1px solid #ddd;
+  font-variant-numeric: tabular-nums;
+}
+.rk-table th { font-weight: normal; color: #666; font-size: 0.9rem; white-space: nowrap; }
+.rk-table td { font-size: 1rem; }
+.rk-table .rk-rank { width: 3em; }
+.rk-table .rk-name { overflow-wrap: anywhere; }
+.rk-table .rk-num { white-space: nowrap; }
+
+.rk-nav { display: flex; align-items: center; gap: 12px; }
+.rk-nav button { font-size: 1rem; padding: 6px 14px; }
+.rk-nav button:disabled { color: #aaa; border-color: #bbb; cursor: default; background: transparent; }
+.rk-hist-label { flex: 1 1 auto; text-align: center; font-size: 1.1rem; font-variant-numeric: tabular-nums; }
+
+.rk-hist-table .rk-board { border-top: 1px solid #888; }
+.rk-hist-table th.rk-min { width: 4em; color: #222; font-size: 1rem; vertical-align: top; border-right: 1px solid #ddd; }
+.rk-hist-table td.rk-none { color: #888; font-size: 0.95rem; }
+
 @media (max-width: 600px) {
   body { font-size: 16px; }
   h1 { font-size: 1.5rem; }
@@ -230,6 +300,14 @@ canvas {
   .s-kana { font-size: 1.25rem; }
   .s-romaji { font-size: 1.4rem; }
   .countdown { font-size: 5rem; }
+  .rk-table th, .rk-table td { padding: 4px 6px; font-size: 0.9rem; }
+  .rk-table th { white-space: normal; }
+  .rk-hist-table th.rk-min { width: 3em; }
+  .tabs button { padding: 8px 16px; }
+  #rk-minutes button { padding: 6px 12px; }
+  .rk-nav { gap: 8px; }
+  .rk-nav button { padding: 6px 10px; }
+  .rk-hist-label { font-size: 1rem; }
 }
 
 /* キーボード図と指ガイド（プレイ画面） */

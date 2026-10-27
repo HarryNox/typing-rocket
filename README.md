@@ -15,6 +15,14 @@
   # → http://localhost:8000/ を開く
   ```
 
+この2つではランキングは使えません（「ランキングに接続できません」と出るだけで、ゲームはそのまま遊べます）。ランキングも含めて動かすときは Wrangler の開発サーバーを使います（ローカルの D1 を使い、公開中のデータには触れません）:
+
+```sh
+npx wrangler d1 migrations apply typing-rocket-db --local   # 初回とマイグレーション追加時
+npx wrangler dev --port 8787
+# → http://localhost:8787/ を開く
+```
+
 ## 遊び方
 
 1. 制限時間を 1〜5 分から選ぶ（目標文字数は 50 × 分。3分なら150文字）
@@ -43,6 +51,46 @@
 - 最高到達高度 = 文字数 × 2 km（墜落時はその 40%、発射失敗時は最大 20 m）。墜落・発射失敗では落ちた後の高度は 0 m になるため、画面左上には現在の高度と最高高度を並べて表示する
 - 傾きは正タイプ率から連続的に決まる（100%で0°、95%で5°、80%で35°）
 
+## ランキング
+
+制限時間（1〜5分）ごとに、その週の上位10件を表示します。
+
+- 並び順: 文字数の多い順 → 同じなら正タイプ率の高い順 → さらに同じなら先に登録した順
+- 登録できるのは正タイプ率 95% 以上の記録だけ（文字数の目標に届いていなくても登録できる）。結果画面でニックネーム（1〜12文字）を入れて「登録」。1回の結果につき1回だけで、登録するとその週の順位が出る。ニックネームはブラウザに覚えておく
+- 週は毎週月曜 0:00（日本時間）に切り替わり、今週のランキングは空から始まる。記録は消さずに週ごとに残す
+- 「過去の記録」では、記録のある過去の週を「前の週」「次の週」でたどり、各制限時間の1〜3位を見られる
+- タイトル画面の「ランキング」ボタンで開く。Esc か「戻る」でタイトルへ
+- デバッグ用URLパラメータ（下記）で再生した結果は登録できない
+
+### しくみ
+
+Cloudflare Workers の静的アセット配信に、`/api/` 配下だけを処理する Worker スクリプト（`worker/`）と D1 データベースを組み合わせています。`/api/` 以外のパスは Worker を通らず、静的アセットがそのまま返ります（`wrangler.jsonc` の `assets.run_worker_first`）。配信されるのは `index.html` / `style.css` / `js/*.js` だけです（`.assetsignore` で他をすべて除外）。
+
+| API | 内容 |
+| --- | --- |
+| `GET /api/ranking?minutes=3&week=current` | 今週（または `week=YYYY-MM-DD` の週）の上位10件 |
+| `GET /api/history?week=YYYY-MM-DD` | 過去の週の各制限時間の1〜3位と、記録のある前後の週。`week` 省略時は直近の過去の週 |
+| `POST /api/scores` | 登録。`{"minutes":3,"correct":190,"miss":10,"nickname":"..."}` → 今週の順位 |
+
+週キーはその週の月曜の日付（日本時間）です。スキーマは `migrations/` にあります。
+
+### 不正対策と限界
+
+サーバー側で次を確かめています。
+
+- `minutes` は 1〜5 の整数、`correct` / `miss` は 0 以上の整数（文字列や小数は拒否）
+- 正タイプ率 95% 以上（整数で比較）、打鍵数（正打鍵 + ミス）が 1分あたり 600 を超えるものは拒否
+- ニックネームはクライアントと同じ規則（前後空白除去、1〜12文字、制御文字・書式制御文字は不可）。表示は `textContent` で行い、HTML として解釈しない
+- 同じ IP（`CF-Connecting-IP`。ハッシュ化して保存）からの登録は 30 秒に1回まで
+- SQL はすべてプレースホルダで値を渡す
+
+ただし、記録はブラウザ側で数えて送るので、送信内容を書き換えれば「ありえる範囲の」偽の記録は登録できてしまいます（たとえば 1分で 500 文字・100%）。プレイ内容をサーバーで再現・検証する仕組みはなく、完全には防げません。IP を変えればレート制限も回避できます。おかしな記録が入ったときは、D1 から直接消してください:
+
+```sh
+npx wrangler d1 execute typing-rocket-db --remote --command "SELECT id, week, minutes, nickname, correct, miss FROM scores ORDER BY id DESC LIMIT 20"
+npx wrangler d1 execute typing-rocket-db --remote --command "DELETE FROM scores WHERE id = <id>"
+```
+
 ## デバッグ用URLパラメータ
 
 結果演出だけを再生できます。
@@ -64,7 +112,13 @@ node --test tests/*.test.js
 
 # ヘッドレス Chromium での通し確認（playwright-core が必要。screenshots/ に画像を保存）
 NODE_PATH=/path/to/node_modules node tests/e2e.js
+
+# ランキングの通し確認（wrangler dev を 127.0.0.1:8787 で起動しておく）
+# ローカル D1 の記録を消してテストデータを入れ、終わったら空にする（リモートには触れない）
+NODE_PATH=/path/to/node_modules node tests/e2e-ranking.js
 ```
+
+`tests/ranking.test.js` は週の区切り（日曜 23:59 / 月曜 0:00 の境界、UTC との時差、年またぎ）・入力の検証・並び順の単体テストです。
 
 ## ファイル構成
 
@@ -73,6 +127,10 @@ NODE_PATH=/path/to/node_modules node tests/e2e.js
 - `js/sentences.js` — 課題文
 - `js/rocket.js` — 判定・軌道計算・Canvas 描画
 - `js/keyboard.js` — プレイ画面のキーボード図と指ガイド（SVG）
+- `js/ranking.js` — 結果画面の登録欄とランキング画面
 - `js/app.js` — 画面遷移とタイピング処理
+- `worker/index.js` — ランキング API（Cloudflare Workers）
+- `worker/rules.js` — 週の区切り・入力の検証・並び順
+- `migrations/` — D1 のスキーマ
 - `tests/` — 単体テストと E2E スクリプト
 - `screenshots/` — 検証時のスクリーンショット

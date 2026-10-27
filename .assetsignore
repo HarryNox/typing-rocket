@@ -1,10 +1,6 @@
-.git
-.gitignore
-.wrangler
-.assetsignore
-wrangler.jsonc
-README.md
-tests
-screenshots
-node_modules
-.DS_Store
+# サイト用ファイル（index.html / style.css / js/）以外は配信しない
+*
+!index.html
+!style.css
+!js/
+!js/*.js

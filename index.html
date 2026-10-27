@@ -34,9 +34,10 @@
             <dd>表示されたひらがなをローマ字で打つ。半角英数モードで。</dd>
           </dl>
         </div>
-        <!-- 右の列。ランキングなどを足すときもここに並べる -->
+        <!-- 右の列。飾りとランキングへの入口 -->
         <aside class="start-side">
           <canvas id="title-scene" class="title-scene" aria-hidden="true"></canvas>
+          <button type="button" id="ranking-btn" class="ranking-btn">ランキング</button>
         </aside>
       </div>
       <button type="button" id="start-btn" class="start-hint"><kbd>スペース</kbd> キーで開始</button>
@@ -77,7 +78,41 @@
           <tr><th>ミス</th><td><span id="r-miss"></span> 回</td><td class="sub"></td></tr>
           <tr><th>最高到達高度</th><td colspan="2"><span id="r-alt"></span></td></tr>
         </table>
+        <div id="r-entry" class="r-entry"></div>
         <button type="button" id="retry-btn" class="primary">もう一度</button>
+      </div>
+    </section>
+
+    <!-- ランキング画面 -->
+    <section id="ranking" class="screen" hidden>
+      <div class="rk-head">
+        <h2>ランキング</h2>
+        <button type="button" id="rk-back">戻る <kbd>Esc</kbd></button>
+      </div>
+      <div id="rk-views" class="tabs">
+        <button type="button" data-view="week" class="selected">今週</button>
+        <button type="button" data-view="history">過去の記録</button>
+      </div>
+      <div id="rk-week" class="rk-pane">
+        <div id="rk-minutes" class="time-buttons">
+          <button type="button" data-min="1">1分</button>
+          <button type="button" data-min="2">2分</button>
+          <button type="button" data-min="3">3分</button>
+          <button type="button" data-min="4">4分</button>
+          <button type="button" data-min="5">5分</button>
+        </div>
+        <p class="rk-period"><span id="rk-week-label"></span><span class="rk-reset">毎週月曜 0:00（日本時間）に入れ替わります</span></p>
+        <p id="rk-week-msg" class="rk-msg"></p>
+        <table id="rk-week-table" class="rk-table" hidden></table>
+      </div>
+      <div id="rk-history" class="rk-pane" hidden>
+        <div class="rk-nav">
+          <button type="button" id="rk-prev">前の週</button>
+          <span id="rk-hist-label" class="rk-hist-label"></span>
+          <button type="button" id="rk-next">次の週</button>
+        </div>
+        <p id="rk-hist-msg" class="rk-msg"></p>
+        <table id="rk-hist-table" class="rk-table rk-hist-table" hidden></table>
       </div>
     </section>
   </main>
@@ -87,6 +122,7 @@
   <script src="js/keyboard.js"></script>
   <script src="js/rocket.js"></script>
   <script src="js/title.js"></script>
+  <script src="js/ranking.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

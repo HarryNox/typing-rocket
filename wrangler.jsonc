@@ -1,6 +1,7 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "typing-rocket",
+  "main": "worker/index.js",
   "compatibility_date": "2026-10-23",
   "preview_urls": false,
   "workers_dev": true,
@@ -8,6 +9,17 @@
     "enabled": true
   },
   "assets": {
-    "directory": "."
-  }
+    "directory": ".",
+    "binding": "ASSETS",
+    // /api/ 配下だけ Worker で処理し、それ以外は静的アセットをそのまま返す
+    "run_worker_first": ["/api/*"]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "typing-rocket-db",
+      "database_id": "36f92eda-604d-4af8-82d2-98fa45962d84",
+      "migrations_dir": "migrations"
+    }
+  ]
 }

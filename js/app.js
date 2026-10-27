@@ -21,12 +21,12 @@
     order: [],
     sentenceNo: 0,
     matcher: null,
-    phase: 'start',   // start → countdown → play → result
+    phase: 'start',   // start → countdown → play → result（start ⇔ ranking）
     countdownTimer: 0
   };
 
   function show(id) {
-    ['start', 'play', 'result'].forEach(s => { $(s).hidden = s !== id; });
+    ['start', 'play', 'result', 'ranking'].forEach(s => { $(s).hidden = s !== id; });
     document.body.dataset.screen = id;
     if (id === 'start') TitleScene.start($('title-scene'));
     else TitleScene.stop();
@@ -60,6 +60,23 @@
     const b = e.target.closest('button[data-min]');
     if (b && state.phase === 'start') selectMinutes(Number(b.dataset.min));
   });
+
+  // ---------- ランキング画面 ----------
+  function openRanking() {
+    if (state.phase !== 'start') return;
+    setPhase('ranking');
+    show('ranking');
+    Ranking.open(state.minutes);
+  }
+
+  function closeRanking() {
+    if (state.phase !== 'ranking') return;
+    setPhase('start');
+    show('start');
+  }
+
+  $('ranking-btn').addEventListener('click', openRanking);
+  $('rk-back').addEventListener('click', closeRanking);
 
   // ---------- プレイ画面 ----------
   function shuffle(arr) {
@@ -176,7 +193,8 @@
       return;
     }
     if (e.key === 'Escape') {
-      quitGame();
+      if (state.phase === 'ranking') closeRanking();
+      else quitGame();
       return;
     }
     if (e.key === 'Enter' && !e.isComposing && (state.phase === 'countdown' || state.phase === 'play')) {
@@ -214,7 +232,7 @@
   // ---------- 結果画面 ----------
   let raf = 0;
 
-  function showResult(correct, miss, minutes) {
+  function showResult(correct, miss, minutes, demo) {
     const j = Rocket.judge(correct, miss, minutes);
     const plan = Rocket.flightPlan(j);
     const msg = Rocket.messageFor(j);
@@ -229,6 +247,7 @@
     $('r-rate').textContent = formatRate(j.correct, j.total);
     $('r-miss').textContent = j.miss;
     $('r-alt').textContent = Rocket.formatAlt(plan.peakAltM);
+    Ranking.mountEntry($('r-entry'), { minutes, correct: j.correct, miss: j.miss, demo: !!demo });
 
     const ctx = $('sky').getContext('2d');
     const t0 = performance.now();
@@ -255,6 +274,7 @@
 
   // ---------- 初期化 ----------
   Keyboard.mount($('kb'));
+  Ranking.mountScreen();
   const params = new URLSearchParams(location.search);
   const demo = DEMOS[params.get('demo')];
   if (demo) {
@@ -262,7 +282,7 @@
     const min = num('min', demo.min);
     selectMinutes(min);
     setPhase('result');
-    showResult(num('correct', demo.correct), num('miss', demo.miss), min);
+    showResult(num('correct', demo.correct), num('miss', demo.miss), min, true);
   } else {
     setPhase('start');
     show('start');
