@@ -41,10 +41,12 @@
     return keysFor(ch).map(k => FINGER[k]);
   }
 
-  // 指の形: 中心x（ホーム段のキーの中心）、指先のy
+  // 指の形: 中心x（ホーム段のキーの中心）、指先のy。下端は図の下で切れる
   const HOME = { L5: 'a', L4: 's', L3: 'd', L2: 'f', R2: 'j', R3: 'k', R4: 'l', R5: ';' };
-  const TIP = { 5: 228, 4: 216, 3: 210, 2: 216, 1: 238 };
-  const PALM_Y = 252;
+  const TIP = { 5: 226, 4: 212, 3: 204, 2: 212 };
+  const FINGER_W = 28;
+  const SPREAD = 10;   // 親指の場所を空けるため、左右の手を外側へずらす量
+  const THUMB = { w: 30, len: 40, tilt: 22 };
   const HEIGHT = 268;
   const WIDTH = 13.5 * U - (U - KEY);
 
@@ -53,6 +55,12 @@
     Object.keys(attrs).forEach(k => e.setAttribute(k, attrs[k]));
     if (parent) parent.appendChild(e);
     return e;
+  }
+
+  // 上が半円の縦長の形（中心x=cx、上端top、下端bottom）
+  function pill(cx, top, w, bottom) {
+    const r = w / 2;
+    return `M${cx - r},${bottom} V${top + r} A${r},${r} 0 0 1 ${cx + r},${top + r} V${bottom} Z`;
   }
 
   let svg = null;
@@ -85,18 +93,18 @@
     addKey('Space', '', 3.25 * U, 4 * U, 5 * U - (U - KEY), 'mod f-R1');
     addKey('Kana', 'かな', 8.25 * U, 4 * U, KEY, 'mod');
 
-    // 手: 指は担当キーの列の下、親指はスペースの下
-    const thumbX = { L1: 5.1 * U, R1: 6.4 * U };
+    // 手: 指は担当キーの列の下、親指はスペースの下で内側に傾ける
+    const thumbX = { L1: 4.8 * U, R1: 6.6 * U };
     ['L', 'R'].forEach(side => {
-      const xs = [];
-      ['5', '4', '3', '2', '1'].forEach(n => {
+      ['5', '4', '3', '2'].forEach(n => {
         const f = side + n;
-        const cx = n === '1' ? thumbX[f] : homeX[HOME[f]];
-        const w = n === '1' ? 26 : 24;
-        el('rect', { class: 'finger', 'data-finger': f, x: cx - w / 2, y: TIP[n], width: w, height: PALM_Y - TIP[n] + 1 }, svg);
-        xs.push(cx - w / 2, cx + w / 2);
+        el('path', { class: 'finger', 'data-finger': f, d: pill(homeX[HOME[f]] + (side === 'L' ? -SPREAD : SPREAD), TIP[n], FINGER_W, HEIGHT + 10) }, svg);
       });
-      el('rect', { class: 'palm', x: Math.min(...xs), y: PALM_Y, width: Math.max(...xs) - Math.min(...xs), height: HEIGHT - PALM_Y - 1 }, svg);
+      const f = side + '1';
+      el('path', {
+        class: 'finger', 'data-finger': f, d: pill(0, -THUMB.len, THUMB.w, 30),
+        transform: `translate(${thumbX[f]} ${HEIGHT}) rotate(${side === 'L' ? THUMB.tilt : -THUMB.tilt})`
+      }, svg);
     });
     container.replaceChildren(svg);
   }
