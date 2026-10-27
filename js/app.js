@@ -28,6 +28,8 @@
   function show(id) {
     ['start', 'play', 'result'].forEach(s => { $(s).hidden = s !== id; });
     document.body.dataset.screen = id;
+    if (id === 'start') TitleScene.start($('title-scene'));
+    else TitleScene.stop();
   }
 
   function setPhase(phase) {

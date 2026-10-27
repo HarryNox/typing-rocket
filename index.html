@@ -15,22 +15,30 @@
 
     <!-- 開始画面 -->
     <section id="start" class="screen">
-      <dl class="settings">
-        <dt>制限時間</dt>
-        <dd>
-          <div id="time-buttons" class="time-buttons">
-            <button type="button" data-min="1">1分</button>
-            <button type="button" data-min="2">2分</button>
-            <button type="button" data-min="3" class="selected">3分</button>
-            <button type="button" data-min="4">4分</button>
-            <button type="button" data-min="5">5分</button>
-          </div>
-        </dd>
-        <dt>クリア条件</dt>
-        <dd><strong id="goal-chars">150</strong> 文字以上、正タイプ率 <strong>95%</strong> 以上</dd>
-        <dt>入力</dt>
-        <dd>表示されたひらがなをローマ字で打つ。半角英数モードで。</dd>
-      </dl>
+      <div class="start-layout">
+        <div class="start-main">
+          <dl class="settings">
+            <dt>制限時間</dt>
+            <dd>
+              <div id="time-buttons" class="time-buttons">
+                <button type="button" data-min="1">1分</button>
+                <button type="button" data-min="2">2分</button>
+                <button type="button" data-min="3" class="selected">3分</button>
+                <button type="button" data-min="4">4分</button>
+                <button type="button" data-min="5">5分</button>
+              </div>
+            </dd>
+            <dt>クリア条件</dt>
+            <dd><strong id="goal-chars">150</strong> 文字以上、正タイプ率 <strong>95%</strong> 以上</dd>
+            <dt>入力</dt>
+            <dd>表示されたひらがなをローマ字で打つ。半角英数モードで。</dd>
+          </dl>
+        </div>
+        <!-- 右の列。ランキングなどを足すときもここに並べる -->
+        <aside class="start-side">
+          <canvas id="title-scene" class="title-scene" aria-hidden="true"></canvas>
+        </aside>
+      </div>
       <button type="button" id="start-btn" class="start-hint"><kbd>スペース</kbd> キーで開始</button>
     </section>
 
@@ -78,6 +86,7 @@
   <script src="js/sentences.js"></script>
   <script src="js/keyboard.js"></script>
   <script src="js/rocket.js"></script>
+  <script src="js/title.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

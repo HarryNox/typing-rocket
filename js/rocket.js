@@ -558,7 +558,7 @@
     ctx.restore();
   }
 
-  const api = { CHARS_PER_MIN, CLEAR_RATE, CRASH_RATE, KM_PER_CHAR, targetChars, tiltDeg, judge, messageFor, flightPlan, pose, altToPx, pxToAlt, formatAlt, draw };
+  const api = { CHARS_PER_MIN, CLEAR_RATE, CRASH_RATE, KM_PER_CHAR, targetChars, tiltDeg, judge, messageFor, flightPlan, pose, altToPx, pxToAlt, formatAlt, draw, DOT, drawGround, drawRocket };
   root.Rocket = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
