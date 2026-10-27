@@ -79,6 +79,16 @@ button.primary:hover { background: #444; }
   border: 1px solid #222;
 }
 
+/* 開始画面の背景で漂うロケット。画面に固定し、UIの後ろで操作を通す */
+.title-drift {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: -1;
+  pointer-events: none;
+}
+
 .settings dt { color: #666; font-size: 1rem; }
 .settings dd { margin: 0; }
 

@@ -53,6 +53,7 @@
     current = canvas;
     on = true;
     draw(canvas, on);
+    TitleDrift.start(document.getElementById('title-drift'));
     if (root.matchMedia && root.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     timer = setInterval(() => { on = !on; draw(canvas, on); }, 900);
   }
@@ -60,6 +61,7 @@
   function stop() {
     clearInterval(timer);
     timer = 0;
+    TitleDrift.stop();
     current = null;
   }
 
