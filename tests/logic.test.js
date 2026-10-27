@@ -155,3 +155,17 @@ test('到達高度は文字数に比例', () => {
   const b = R.flightPlan(R.judge(300, 0, 3)).peakAltM;
   assert.equal(b, a * 2);
 });
+
+test('最高高度: 墜落・発射失敗では爆発後も最高高度 = 結果表の値 (peakAltM) を保つ', () => {
+  for (const [c, m] of [[200, 86], [100, 2], [220, 4], [200, 27], [0, 0]]) {
+    const s = simulate(c, m, 3);
+    for (let i = 1; i < s.poses.length; i++) {
+      assert.ok(s.poses[i].maxAlt >= s.poses[i - 1].maxAlt - 1e-6, `${s.plan.outcome} maxAlt 単調増加`);
+      assert.ok(s.poses[i].maxAlt >= s.poses[i].alt - 1e-6);
+    }
+    assert.equal(R.formatAlt(s.last.maxAlt), R.formatAlt(s.plan.peakAltM), s.plan.outcome);
+  }
+  const crash = simulate(200, 86, 3);
+  assert.equal(crash.last.alt, 0);
+  assert.equal(crash.last.maxAlt, crash.plan.peakAltM);
+});

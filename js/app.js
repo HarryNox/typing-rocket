@@ -21,12 +21,18 @@
     order: [],
     sentenceNo: 0,
     matcher: null,
-    playing: false
+    phase: 'start',   // start → countdown → play → result
+    countdownTimer: 0
   };
 
   function show(id) {
     ['start', 'play', 'result'].forEach(s => { $(s).hidden = s !== id; });
     document.body.dataset.screen = id;
+  }
+
+  function setPhase(phase) {
+    state.phase = phase;
+    document.body.dataset.phase = phase;
   }
 
   function formatRate(correct, total) {
@@ -50,7 +56,7 @@
 
   $('time-buttons').addEventListener('click', e => {
     const b = e.target.closest('button[data-min]');
-    if (b) selectMinutes(Number(b.dataset.min));
+    if (b && state.phase === 'start') selectMinutes(Number(b.dataset.min));
   });
 
   // ---------- プレイ画面 ----------
@@ -94,18 +100,49 @@
     $('hud-rate').textContent = formatRate(state.correct, state.correct + state.miss);
   }
 
-  function startGame() {
+  // 3, 2, 1 と1秒ずつ表示してから開始する。カウント中の打鍵は数えない
+  function startCountdown() {
+    if (state.phase !== 'start') return;
     state.correct = 0;
     state.miss = 0;
     state.sentenceNo = 0;
-    state.playing = true;
     state.endAt = Date.now() + state.minutes * 60 * 1000;
     $('hud-target').textContent = Rocket.targetChars(state.minutes);
     $('ime-warn').hidden = true;
+    setPhase('countdown');
     show('play');
+    if (document.activeElement) document.activeElement.blur(); // 隠れたボタンがキーで押されないように
     nextSentence();
     renderHud();
+    let n = 3;
+    const step = () => {
+      if (n === 0) {
+        $('countdown').hidden = true;
+        startGame();
+        return;
+      }
+      $('countdown').textContent = n--;
+      state.countdownTimer = setTimeout(step, 1000);
+    };
+    $('countdown').hidden = false;
+    step();
+  }
+
+  function startGame() {
+    setPhase('play');
+    state.endAt = Date.now() + state.minutes * 60 * 1000;
+    renderHud();
     state.timer = setInterval(tick, 100);
+  }
+
+  // カウント中・プレイ中にタイトルへ戻る。記録は破棄し、結果は出さない
+  function quitGame() {
+    if (state.phase !== 'countdown' && state.phase !== 'play') return;
+    clearTimeout(state.countdownTimer);
+    clearInterval(state.timer);
+    $('countdown').hidden = true;
+    setPhase('start');
+    show('start');
   }
 
   function tick() {
@@ -115,17 +152,26 @@
 
   function finishGame() {
     clearInterval(state.timer);
-    state.playing = false;
+    setPhase('result');
     showResult(state.correct, state.miss, state.minutes);
   }
 
   document.addEventListener('keydown', e => {
-    if (!state.playing) return;
+    if (e.key === ' ' && state.phase !== 'result') {
+      e.preventDefault(); // スクロールとボタンの押下を防ぐ。プレイ中のスペースは課題文に含まれないので無視
+      if (state.phase === 'start' && !e.repeat) startCountdown();
+      return;
+    }
+    if (e.key === 'Escape') {
+      quitGame();
+      return;
+    }
+    if (state.phase !== 'play') return;
     if (e.isComposing || e.key === 'Process') {
       $('ime-warn').hidden = false;
       return;
     }
-    if (e.ctrlKey || e.metaKey || e.altKey || e.key.length !== 1 || e.key === ' ') return;
+    if (e.ctrlKey || e.metaKey || e.altKey || e.key.length !== 1) return;
     e.preventDefault();
     const ok = state.matcher.input(e.key.toLowerCase());
     if (ok) {
@@ -142,7 +188,8 @@
     renderHud();
   });
 
-  $('start-btn').addEventListener('click', startGame);
+  $('start-btn').addEventListener('click', startCountdown);
+  $('quit-btn').addEventListener('click', quitGame);
 
   // ---------- 結果画面 ----------
   let raf = 0;
@@ -182,6 +229,7 @@
 
   $('retry-btn').addEventListener('click', () => {
     cancelAnimationFrame(raf);
+    setPhase('start');
     show('start');
   });
 
@@ -192,8 +240,10 @@
     const num = (key, def) => (params.has(key) ? Number(params.get(key)) : def);
     const min = num('min', demo.min);
     selectMinutes(min);
+    setPhase('result');
     showResult(num('correct', demo.correct), num('miss', demo.miss), min);
   } else {
+    setPhase('start');
     show('start');
   }
 })();

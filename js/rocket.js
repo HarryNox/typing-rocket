@@ -69,9 +69,10 @@
   const clamp01 = p => Math.max(0, Math.min(1, p));
 
   // t秒時点のロケットの姿勢。x,y は画面px（y は地面からの高さ）、angle は度（右に傾くと正）
+  // alt は現在の高度、maxAlt はそこまでの最高高度 (m)
   function pose(plan, t) {
     const peakPx = altToPx(plan.peakAltM);
-    const s = { x: 0, y: 0, angle: 0, flame: 0, alt: 0, exploded: false, explodeT: 0, done: t >= plan.duration };
+    const s = { x: 0, y: 0, angle: 0, flame: 0, alt: 0, maxAlt: 0, exploded: false, explodeT: 0, done: t >= plan.duration };
 
     if (plan.outcome === 'nolaunch') {
       const IGN = 1.5;
@@ -94,6 +95,7 @@
         s.explodeT = t - TIP_END;
       }
       s.alt = pxToAlt(s.y);
+      s.maxAlt = t >= (IGN + HOP_END) / 2 ? plan.peakAltM : s.alt;
       return s;
     }
 
@@ -125,6 +127,7 @@
         s.explodeT = tu - UP - VEER;
       }
       s.alt = pxToAlt(s.y);
+      s.maxAlt = tu >= UP ? plan.peakAltM : s.alt;
       return s;
     }
 
@@ -137,6 +140,7 @@
     s.angle = plan.tilt * ramp;
     s.x = s.y * Math.tan(plan.tilt * Math.PI / 180) * ramp;
     s.alt = p >= 1 ? plan.peakAltM : pxToAlt(s.y);
+    s.maxAlt = s.alt;
     return s;
   }
 
@@ -200,14 +204,16 @@
       drawRocket(ctx, rx + shake, ry - lift, s.angle, s.flame, t);
     }
 
-    // 高度表示
+    // 高度表示。下降・墜落後は最高高度も並べる（結果表の「最高到達高度」と揃える）
+    const lines = [`高度 ${formatAlt(s.alt)}`];
+    if (formatAlt(s.maxAlt) !== formatAlt(s.alt)) lines.push(`最高 ${formatAlt(s.maxAlt)}`);
     // 星と重ならないよう下地を敷く
     ctx.fillStyle = sky;
-    ctx.fillRect(0, 0, 180, 42);
+    ctx.fillRect(0, 0, 180, 20 + 22 * lines.length);
     ctx.fillStyle = k > 0.5 ? '#eee' : '#222';
     ctx.font = '16px ui-monospace, Menlo, monospace';
     ctx.textAlign = 'left';
-    ctx.fillText(`高度 ${formatAlt(s.alt)}`, 14, 28);
+    lines.forEach((line, i) => ctx.fillText(line, 14, 28 + 22 * i));
     return s;
   }
 

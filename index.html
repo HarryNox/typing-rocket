@@ -31,17 +31,21 @@
         <dt>入力</dt>
         <dd>表示されたひらがなをローマ字で打つ。半角英数モードで。</dd>
       </dl>
-      <button type="button" id="start-btn" class="primary">開始</button>
+      <button type="button" id="start-btn" class="start-hint"><kbd>スペース</kbd> キーで開始</button>
     </section>
 
     <!-- プレイ画面 -->
     <section id="play" class="screen" hidden>
-      <dl class="hud">
-        <div><dt>残り</dt><dd id="hud-time">3:00</dd></div>
-        <div><dt>文字数</dt><dd><span id="hud-chars">0</span> / <span id="hud-target">150</span></dd></div>
-        <div><dt>正タイプ率</dt><dd><span id="hud-rate">—</span> <small>(目標 95%)</small></dd></div>
-      </dl>
+      <div class="play-top">
+        <dl class="hud">
+          <div><dt>残り</dt><dd id="hud-time">3:00</dd></div>
+          <div><dt>文字数</dt><dd><span id="hud-chars">0</span> / <span id="hud-target">150</span></dd></div>
+          <div><dt>正タイプ率</dt><dd><span id="hud-rate">—</span> <small>(目標 95%)</small></dd></div>
+        </dl>
+        <button type="button" id="quit-btn" class="quit-btn">タイトルへ戻る <kbd>Esc</kbd></button>
+      </div>
       <div class="sentence">
+        <div id="countdown" class="countdown" hidden></div>
         <div id="s-text" class="s-text"></div>
         <div id="s-kana" class="s-kana"></div>
         <div id="s-romaji" class="s-romaji"></div>
@@ -59,7 +63,7 @@
           <tr><th>文字数</th><td><span id="r-chars"></span> 文字</td><td class="sub">目標 <span id="r-target"></span> 文字以上</td></tr>
           <tr><th>正タイプ率</th><td><span id="r-rate"></span></td><td class="sub">目標 95% 以上</td></tr>
           <tr><th>ミス</th><td><span id="r-miss"></span> 回</td><td class="sub"></td></tr>
-          <tr><th>到達高度</th><td colspan="2"><span id="r-alt"></span></td></tr>
+          <tr><th>最高到達高度</th><td colspan="2"><span id="r-alt"></span></td></tr>
         </table>
         <button type="button" id="retry-btn" class="primary">もう一度</button>
       </div>

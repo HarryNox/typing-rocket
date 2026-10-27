@@ -44,7 +44,9 @@ async function playthrough(browser) {
   await page.screenshot({ path: path.join(SHOTS, '01-start.png') });
 
   await page.click('#time-buttons button[data-min="1"]');
-  await page.click('#start-btn');
+  await page.keyboard.press('Space');
+  await page.clock.runFor(3000);
+  assert.equal(await page.getAttribute('body', 'data-phase'), 'play');
   assert.equal(await text(page, '#hud-target'), '50');
 
   let correct = 0, miss = 0;
@@ -85,16 +87,114 @@ async function playthrough(browser) {
   assert.equal(Number(await text(page, '#r-miss')), miss);
   await page.screenshot({ path: path.join(SHOTS, '04-result-playthrough.png') });
 
-  // 再挑戦 → 開始画面、その後 0 打鍵で時間切れ
+  // 再挑戦 → 開始画面、その後 0 打鍵で時間切れ（クリックでも開始できる）
   await page.click('#retry-btn');
   assert.equal(await page.getAttribute('body', 'data-screen'), 'start');
   await page.click('#start-btn');
   assert.equal(await text(page, '#hud-chars'), '0');
-  await page.clock.runFor(61 * 1000 + 8000);
+  await page.clock.runFor(3000 + 61 * 1000 + 8000);
   console.log(`  0打鍵: outcome=${await page.getAttribute('body', 'data-outcome')} 率=${await text(page, '#r-rate')} 詳細=${await text(page, '#r-detail')}`);
   assert.equal(await page.getAttribute('body', 'data-outcome'), 'nolaunch');
   assert.equal(await text(page, '#r-rate'), '—');
   await page.screenshot({ path: path.join(SHOTS, '05-result-zero.png') });
+  await page.close();
+}
+
+const phase = page => page.getAttribute('body', 'data-phase');
+const screen = page => page.getAttribute('body', 'data-screen');
+
+async function typeSentence(page) {
+  const keys = await text(page, '#s-romaji');
+  for (const k of keys) await page.keyboard.press(k === "'" ? 'Quote' : k);
+  return keys.length;
+}
+
+// スペースで開始 → 3, 2, 1 → プレイ、途中でタイトルへ戻る
+async function countdownAndQuit(browser) {
+  const page = await newPage(browser);
+  await page.setViewportSize({ width: 800, height: 300 }); // スクロールできる高さにしてスペースでのスクロールを確認
+  await page.goto(URL);
+  await page.click('#time-buttons button[data-min="1"]'); // 時間ボタンにフォーカスが残った状態でスペース
+
+  await page.keyboard.press('Space');
+  assert.equal(await phase(page), 'countdown');
+  assert.equal(await screen(page), 'play');
+  assert.equal(await text(page, '#countdown'), '3');
+  assert.equal(await page.isVisible('#countdown'), true);
+  assert.equal(await page.evaluate(() => scrollY), 0);
+  assert.equal(await page.getAttribute('#time-buttons button[data-min="1"]', 'class'), 'selected');
+  await page.setViewportSize({ width: 800, height: 1000 });
+  await page.screenshot({ path: path.join(SHOTS, '06-countdown.png') });
+
+  // カウント中の連打（文字・スペース）は数えず、カウントもやり直さない
+  for (const k of 'kakikukeko vvv') await page.keyboard.press(k === ' ' ? 'Space' : k);
+  await page.clock.runFor(1000);
+  assert.equal(await text(page, '#countdown'), '2');
+  for (const k of 'aaaa ') await page.keyboard.press(k === ' ' ? 'Space' : k);
+  await page.clock.runFor(1000);
+  assert.equal(await text(page, '#countdown'), '1');
+  assert.equal(await text(page, '#hud-chars'), '0');
+  assert.equal(await text(page, '#hud-rate'), '—');
+  assert.equal(await text(page, '#hud-time'), '1:00');
+  await page.clock.runFor(1000);
+  assert.equal(await phase(page), 'play');
+  assert.equal(await page.isVisible('#countdown'), false);
+  assert.equal(await text(page, '#hud-time'), '1:00');
+  console.log('  カウント 3→2→1 → プレイ開始。カウント中の打鍵: 文字数 0 / 正タイプ率 —');
+
+  const n = await typeSentence(page);
+  await page.keyboard.press('Space'); // プレイ中のスペースは無視
+  assert.equal(Number(await text(page, '#hud-chars')), n);
+  assert.equal(await text(page, '#hud-rate'), '100.0%');
+  assert.equal(await page.isVisible('#quit-btn'), true);
+  await page.screenshot({ path: path.join(SHOTS, '07-playing-quit-btn.png') });
+
+  // プレイ中に Esc → タイトル。時間が過ぎても結果は出ない
+  await page.keyboard.press('Escape');
+  assert.equal(await screen(page), 'start');
+  assert.equal(await phase(page), 'start');
+  await page.clock.runFor(70 * 1000);
+  assert.equal(await screen(page), 'start');
+  assert.equal(await page.getAttribute('body', 'data-outcome'), null);
+  console.log('  プレイ中 Esc → タイトル、70秒経過後も開始画面のまま');
+
+  // 戻った直後にスペース → カウント中に Esc
+  await page.keyboard.press('Space');
+  assert.equal(await phase(page), 'countdown');
+  assert.equal(await text(page, '#countdown'), '3');
+  await page.clock.runFor(1500);
+  await page.keyboard.press('Escape');
+  assert.equal(await screen(page), 'start');
+  await page.clock.runFor(5000);
+  assert.equal(await screen(page), 'start');
+  assert.equal(await phase(page), 'start');
+  console.log('  カウント中 Esc → タイトル、5秒後もプレイが始まらない');
+
+  // 時間切れ直前にボタンで戻る
+  await page.keyboard.press('Space');
+  await page.clock.runFor(3000);
+  assert.equal(await phase(page), 'play');
+  await page.clock.runFor(59 * 1000);
+  assert.equal(await text(page, '#hud-time'), '0:01');
+  await page.click('#quit-btn');
+  assert.equal(await screen(page), 'start');
+  await page.clock.runFor(10 * 1000);
+  assert.equal(await screen(page), 'start');
+  assert.equal(await page.getAttribute('body', 'data-outcome'), null);
+  console.log('  残り1秒でボタン → タイトル、結果は出ない');
+
+  // 戻った後の再プレイが正常（記録はリセット）
+  await page.keyboard.press('Space');
+  assert.equal(await text(page, '#hud-chars'), '0');
+  await page.clock.runFor(3000);
+  const n2 = await typeSentence(page);
+  await page.keyboard.press('v');
+  await page.clock.runFor(61 * 1000 + 8000);
+  assert.equal(await screen(page), 'result');
+  assert.equal(Number(await text(page, '#r-chars')), n2);
+  assert.equal(Number(await text(page, '#r-miss')), 1);
+  assert.equal(await page.getAttribute('body', 'data-outcome'), R.judge(n2, 1, 1).outcome);
+  console.log(`  再プレイ: 文字数=${await text(page, '#r-chars')} ミス=${await text(page, '#r-miss')} 高度=${await text(page, '#r-alt')}`);
   await page.close();
 }
 
@@ -121,10 +221,13 @@ async function demo(browser, query, expected, midShots) {
     console.log('[通しプレイ]');
     await playthrough(browser);
 
+    console.log('[カウントダウンとタイトルへ戻る]');
+    await countdownAndQuit(browser);
+
     console.log('[4パターン演出]');
     const patterns = [
-      ['nolaunch', 'nolaunch', [[2.0, '10-nolaunch-hop.png'], [3.3, '11-nolaunch-tip.png']]],
-      ['crash80', 'crash', [[2.5, '20-crash80-rise.png'], [4.6, '21-crash80-veer.png']]],
+      ['nolaunch', 'nolaunch', [[2.0, '10-nolaunch-hop.png'], [3.3, '11-nolaunch-tip.png'], [5.0, '12-nolaunch-exploded.png']]],
+      ['crash80', 'crash', [[2.5, '20-crash80-rise.png'], [4.6, '21-crash80-veer.png'], [6.6, '22-crash80-exploded.png']]],
       ['tilt', 'tilted', [[4.0, '30-tilt-flying.png']]],
       ['clear', 'clear', [[4.0, '40-clear-flying.png']]]
     ];

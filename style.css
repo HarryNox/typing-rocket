@@ -62,20 +62,58 @@ button.primary:hover { background: #444; }
 .time-buttons button:first-child { margin-left: 0; }
 .time-buttons button.selected { background: #222; color: #f3f1ea; }
 
+kbd {
+  font-family: ui-monospace, Menlo, monospace;
+  font-size: 0.85em;
+  border: 1px solid #888;
+  border-radius: 2px;
+  padding: 0 5px;
+  background: #fff;
+  color: #222;
+}
+
+.start-hint {
+  display: block;
+  width: 100%;
+  margin-top: 28px;
+  padding: 14px;
+  border-style: dashed;
+  background: transparent;
+  color: #444;
+}
+
 /* プレイ画面 */
-.hud {
+.play-top {
   display: flex;
-  gap: 32px;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
   margin: 0 0 16px;
   padding-bottom: 8px;
   border-bottom: 1px solid #bbb;
 }
+
+.hud {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 32px;
+  margin: 0;
+}
+
+.quit-btn {
+  flex: none;
+  font-size: 0.8rem;
+  padding: 4px 10px;
+  color: #444;
+}
+.quit-btn kbd { font-size: 0.75rem; }
 
 .hud dt { font-size: 0.8rem; color: #666; }
 .hud dd { margin: 0; font-size: 1.4rem; font-variant-numeric: tabular-nums; }
 .hud small { font-size: 0.8rem; color: #666; }
 
 .sentence {
+  position: relative;
   background: #fff;
   border: 1px solid #bbb;
   padding: 24px 20px;
@@ -84,6 +122,18 @@ button.primary:hover { background: #444; }
 .s-text { font-size: 1.7rem; }
 .s-kana { font-size: 1.1rem; margin-top: 8px; color: #444; }
 .s-romaji { font-size: 1.25rem; margin-top: 8px; font-family: ui-monospace, Menlo, monospace; overflow-wrap: anywhere; }
+
+.countdown {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #fff;
+  font-size: 4.5rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
 
 .done { color: #aaa; }
 .flash { animation: flash 0.2s; }
