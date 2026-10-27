@@ -4,6 +4,7 @@ const path = require('node:path');
 const assert = require('node:assert/strict');
 const { chromium } = require('playwright-core');
 const R = require('../js/rocket.js');
+const SENTENCES = require('../js/sentences.js');
 
 const ROOT = path.resolve(__dirname, '..');
 const URL = 'file://' + path.join(ROOT, 'index.html');
@@ -271,6 +272,133 @@ async function finishEarly(browser) {
   await page.close();
 }
 
+// キーボード図: 次のキーと担当指が光る（仕様の割り当て表と照合）
+const FINGERS = {
+  L5: '1qaz', L4: '2wsx', L3: '3edc', L2: '4rfv5tgb',
+  R2: '6yhn7ujm', R3: '8ik,', R4: '9ol.', R5: '0p;/-^@[:]_'
+};
+const fingerOf = k => Object.keys(FINGERS).find(f => FINGERS[f].includes(k));
+
+// 光っているキー・指と、ガイドの残り部分
+const lit = page => page.evaluate(() => {
+  const on = sel => [...document.querySelectorAll(sel)];
+  const r = document.querySelector('#s-romaji');
+  const done = r.querySelector('.done');
+  return {
+    keys: on('#kb .key.on').map(e => e.dataset.key),
+    fingers: on('#kb .finger.on').map(e => e.dataset.finger),
+    miss: on('#kb .key.miss').map(e => e.dataset.key),
+    typed: done ? done.textContent : '',
+    rest: r.textContent.slice(done ? done.textContent.length : 0),
+    kana: document.querySelector('#s-kana').textContent
+  };
+});
+
+async function keyboardGuide(browser) {
+  const page = await newPage(browser);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(URL);
+  const none = async where => {
+    const s = await lit(page);
+    assert.deepEqual([s.keys, s.fingers], [[], []], where);
+  };
+  await none('開始画面');
+  await page.click('#time-buttons button[data-min="5"]');
+  await page.keyboard.press('Space');
+  await none('カウント中');
+  await page.keyboard.press('k'); // カウント中の打鍵でも光らない
+  await none('カウント中の打鍵後');
+  assert.equal(await page.isVisible('#kb'), true);
+  await page.screenshot({ path: path.join(SHOTS, 'keyboard-countdown.png') });
+  await page.clock.runFor(3000);
+
+  // 全文を1周。偶数文はガイド通り、奇数文は表記ゆれ（si / ti / tu / hu）で打つ
+  const seen = { nn: false, sokuon: false, choon: false, variant: false, switched: 0 };
+  for (let n = 0; n < SENTENCES.length; n++) {
+    const start = await lit(page);
+    const guide = start.rest;
+    const keys = n % 2 ? variant(guide) : guide;
+    const sequence = [];
+    for (let i = 0; i < keys.length; i++) {
+      const s = await lit(page);
+      const want = s.rest[0];
+      assert.deepEqual(s.keys, [want], `${s.kana} ${s.typed}| のキー`);
+      assert.deepEqual(s.fingers, [fingerOf(want)], `${s.kana} ${s.typed}| の指 (${want})`);
+      sequence.push(want);
+      if (want === '-') seen.choon = true;
+      if (n === 0 && i === 3) await page.screenshot({ path: path.join(SHOTS, 'keyboard-play-1280x800.png') });
+      await page.keyboard.press(keys[i]);
+    }
+    const lights = sequence.join('');
+    if (n % 2 === 0) assert.equal(lights, guide, 'ガイド通りに打つと光るキーがガイドの綴り順に移る');
+    else if (keys !== guide) seen.variant = true;
+    if (/nn/.test(lights)) seen.nn = true;
+    if (/([bcdfghjkmpqrstvwxz])\1/.test(lights)) seen.sokuon = true;
+    // 次の文に切り替わったら新しいガイドの先頭が光る
+    const next = await lit(page);
+    assert.equal(next.typed, '');
+    assert.deepEqual(next.keys, [next.rest[0]]);
+    seen.switched++;
+  }
+  console.log(`  全${SENTENCES.length}文を打鍵ごとに照合: ${JSON.stringify(seen)}`);
+  assert.ok(seen.nn && seen.sokuon && seen.choon && seen.variant);
+
+  // 「し」を si で打つ: s の後は表示中の綴り shi の h が光り、i で次へ進む
+  // 課題文は選べないので、shi を含む文が出るまでガイド通りに打ち進める
+  let before = await lit(page);
+  for (let n = 0; !before.rest.includes('shi'); n++) {
+    assert.ok(n < 100, 'shi を含む文が出ない');
+    for (const k of before.rest) await page.keyboard.press(k);
+    before = await lit(page);
+  }
+  for (const k of before.rest.slice(0, before.rest.indexOf('shi'))) await page.keyboard.press(k);
+  await page.keyboard.press('s');
+  assert.deepEqual((await lit(page)).keys, ['h']);
+  await page.screenshot({ path: path.join(SHOTS, 'keyboard-shi-after-s.png') });
+  await page.keyboard.press('i');
+  const after = await lit(page);
+  assert.ok(after.typed.endsWith('si'), after.typed);
+  assert.deepEqual(after.keys, [after.rest[0]]);
+  console.log(`  「${before.kana}」の し を si で入力: s の後に h が光り、i の後は ${after.rest[0]} へ`);
+
+  // ミス打鍵: 押したキーだけ一瞬別色、光るキーはそのまま
+  const cur = await lit(page);
+  await page.keyboard.press('v');
+  let s = await lit(page);
+  assert.deepEqual(s.miss, ['v']);
+  assert.deepEqual(s.keys, cur.keys);
+  await page.screenshot({ path: path.join(SHOTS, 'keyboard-miss.png') });
+  await page.clock.runFor(300);
+  s = await lit(page);
+  assert.deepEqual(s.miss, []);
+  console.log('  ミス打鍵 v: 一瞬だけ別色 → 300ms後に消える');
+
+  // 集計後・タイトルに戻った後は光らない
+  await page.keyboard.press('Enter');
+  await none('結果画面');
+  await page.click('#retry-btn');
+  await none('タイトル');
+  await page.keyboard.press('Space');
+  await page.clock.runFor(3000);
+  assert.equal((await lit(page)).keys.length, 1);
+  await page.keyboard.press('Escape');
+  await none('Esc でタイトル');
+
+  for (const [w, h] of [[1440, 900], [375, 812]]) {
+    await page.setViewportSize({ width: w, height: h });
+    await page.keyboard.press('Space');
+    await page.clock.runFor(3000);
+    const box = await page.locator('#kb svg').boundingBox();
+    const m = await page.evaluate(() => [document.documentElement.scrollWidth, innerWidth, document.documentElement.scrollHeight, innerHeight]);
+    console.log(`  ${w}x${h}: キーボード ${Math.round(box.width)}x${Math.round(box.height)} 下端 ${Math.round(box.y + box.height)} scroll=${m[0]}x${m[2]}`);
+    assert.ok(m[0] <= m[1], 'horizontal scroll');
+    if (w > 600) assert.ok(box.y + box.height <= h && m[2] <= m[3], 'vertical scroll');
+    await page.screenshot({ path: path.join(SHOTS, `keyboard-play-${w}x${h}.png`) });
+    await page.keyboard.press('Escape');
+  }
+  await page.close();
+}
+
 // 各画面がはみ出さず、縦横とも中央付近にあるか
 async function layout(browser) {
   for (const [w, h, checkHeight] of [[1280, 800, true], [1440, 900, true], [375, 812, false]]) {
@@ -339,6 +467,9 @@ async function demo(browser, query, expected, midShots) {
 
     console.log('[集計ボタン]');
     await finishEarly(browser);
+
+    console.log('[キーボード図と指ガイド]');
+    await keyboardGuide(browser);
 
     console.log('[レイアウト]');
     await layout(browser);

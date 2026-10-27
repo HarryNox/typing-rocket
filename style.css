@@ -211,3 +211,38 @@ canvas {
   .s-romaji { font-size: 1.4rem; }
   .countdown { font-size: 5rem; }
 }
+
+/* キーボード図と指ガイド（プレイ画面） */
+body[data-screen="play"] main { padding-top: 16px; padding-bottom: 16px; }
+body[data-screen="play"] header { margin-bottom: 20px; }
+body[data-screen="play"] .sentence { padding: 24px 32px; }
+
+.kb { margin-top: 16px; }
+.kb-svg { display: block; width: min(100%, 520px); height: auto; margin: 0 auto; shape-rendering: crispEdges; }
+
+.key rect { fill: #fff; stroke: #888; stroke-width: 1; }
+.key text {
+  font-family: ui-monospace, Menlo, monospace;
+  font-size: 15px;
+  fill: #444;
+  text-anchor: middle;
+  dominant-baseline: middle;
+}
+.key.mod text { font-family: inherit; font-size: 11px; fill: #888; }
+.kb .key rect.home { fill: #444; stroke: none; }
+
+/* 指ごとの薄い色分け */
+.key.f-L5 rect, .key.f-R5 rect { fill: #f4ecdf; }
+.key.f-L4 rect, .key.f-R4 rect { fill: #e9efe3; }
+.key.f-L3 rect, .key.f-R3 rect { fill: #e5ebf1; }
+.key.f-L2 rect, .key.f-R2 rect { fill: #f1e6ea; }
+
+.finger, .palm { fill: #e6e3da; stroke: #888; stroke-width: 1; }
+
+.key.on rect, .finger.on { fill: #f2b544; stroke: #222; stroke-width: 2; }
+.key.on text { fill: #222; font-weight: bold; }
+.key.miss rect { fill: #e8a597; }
+
+@media (max-width: 600px) {
+  body[data-screen="play"] .sentence { padding: 20px 18px; }
+}

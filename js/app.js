@@ -85,6 +85,12 @@
     const kana = $('s-kana');
     kana.replaceChildren(span(m.reading.slice(0, k), 'done'), document.createTextNode(m.reading.slice(k)));
     $('s-romaji').replaceChildren(span(g.typed, 'done'), document.createTextNode(g.rest));
+    renderKeyboard();
+  }
+
+  // ガイドに出ている綴りの次の1文字を光らせる。プレイ中以外は光らせない
+  function renderKeyboard() {
+    Keyboard.show(state.phase === 'play' && state.matcher ? state.matcher.guide().rest[0] : null);
   }
 
   function span(text, cls) {
@@ -132,6 +138,7 @@
     setPhase('play');
     state.endAt = Date.now() + state.minutes * 60 * 1000;
     renderHud();
+    renderKeyboard();
     state.timer = setInterval(tick, 100);
   }
 
@@ -142,6 +149,7 @@
     clearInterval(state.timer);
     $('countdown').hidden = true;
     setPhase('start');
+    renderKeyboard();
     show('start');
   }
 
@@ -155,6 +163,7 @@
     if (state.phase !== 'play') return;
     clearInterval(state.timer);
     setPhase('result');
+    renderKeyboard();
     showResult(state.correct, state.miss, state.minutes);
   }
 
@@ -185,6 +194,7 @@
       state.correct++;
     } else {
       state.miss++;
+      Keyboard.miss(e.key);
       const box = document.querySelector('.sentence');
       box.classList.remove('flash');
       void box.offsetWidth; // アニメーションを再生し直す
@@ -242,6 +252,7 @@
   });
 
   // ---------- 初期化 ----------
+  Keyboard.mount($('kb'));
   const params = new URLSearchParams(location.search);
   const demo = DEMOS[params.get('demo')];
   if (demo) {
