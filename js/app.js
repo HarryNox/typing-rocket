@@ -80,17 +80,8 @@
   $('rk-back').addEventListener('click', closeRanking);
 
   // ---------- プレイ画面 ----------
-  function shuffle(arr) {
-    const a = arr.slice();
-    for (let i = a.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [a[i], a[j]] = [a[j], a[i]];
-    }
-    return a;
-  }
-
   function nextSentence() {
-    if (state.sentenceNo % SENTENCES.length === 0) state.order = shuffle(SENTENCES);
+    if (state.sentenceNo % SENTENCES.length === 0) state.order = Order.shuffleRound(SENTENCES, state.order[SENTENCES.length - 1]);
     const s = state.order[state.sentenceNo % SENTENCES.length];
     state.sentenceNo++;
     state.matcher = new Romaji.Matcher(s.reading);

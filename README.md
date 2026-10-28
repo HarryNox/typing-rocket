@@ -129,7 +129,8 @@ NODE_PATH=/path/to/node_modules node tests/e2e-ranking.js
 
 - `index.html` / `style.css` — 画面
 - `js/romaji.js` — かな → ローマ字入力の判定（表記ゆれ対応）
-- `js/sentences.js` — 課題文
+- `js/sentences.js` — 課題文（200文）
+- `js/order.js` — 出題順（周ごとのシャッフル、周の変わり目で同じ文を続けない）
 - `js/rocket.js` — 判定・軌道計算・Canvas 描画
 - `js/status.js` — プレイ画面右上の調子表示（オーラ / 煙）
 - `js/keyboard.js` — プレイ画面のキーボード図と指ガイド（SVG）
