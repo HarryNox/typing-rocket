@@ -279,7 +279,7 @@ canvas {
 .tabs button:first-child { margin-left: 0; }
 .tabs button.selected { background: #222; color: #f3f1ea; }
 
-#rk-minutes button { font-size: 1rem; padding: 6px 18px; }
+#rk-minutes button, #rk-at-minutes button { font-size: 1rem; padding: 6px 18px; }
 
 .rk-period { margin: 14px 0 0; font-size: 1rem; display: flex; flex-wrap: wrap; gap: 4px 20px; }
 .rk-reset { color: #888; font-size: 0.9rem; }
@@ -298,6 +298,7 @@ canvas {
 .rk-table .rk-rank { width: 3em; }
 .rk-table .rk-name { overflow-wrap: anywhere; }
 .rk-table .rk-num { white-space: nowrap; }
+.rk-table .rk-when { white-space: nowrap; color: #888; font-size: 0.85rem; }
 
 .rk-nav { display: flex; align-items: center; gap: 12px; }
 .rk-nav button { font-size: 1rem; padding: 6px 14px; }
@@ -326,10 +327,11 @@ canvas {
   .s-romaji { font-size: 1.4rem; }
   .countdown { font-size: 5rem; }
   .rk-table th, .rk-table td { padding: 4px 6px; font-size: 0.9rem; }
+  .rk-table .rk-when { font-size: 0.8rem; }
   .rk-table th { white-space: normal; }
   .rk-hist-table th.rk-min { width: 3em; }
   .tabs button { padding: 8px 16px; }
-  #rk-minutes button { padding: 6px 12px; }
+  #rk-minutes button, #rk-at-minutes button { padding: 6px 12px; }
   .rk-nav { gap: 8px; }
   .rk-nav button { padding: 6px 10px; }
   .rk-hist-label { font-size: 1rem; }

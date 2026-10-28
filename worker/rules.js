@@ -7,6 +7,7 @@ export const MAX_KEYS_PER_MIN = 600;     // これを超える打鍵数は物理
 export const NICKNAME_MAX = 12;
 export const TOP_N = 10;                 // 今週のランキングの表示件数
 export const HISTORY_N = 3;              // 過去の記録の表示件数
+export const ALLTIME_N = 10;             // 歴代ランキングの表示件数
 export const RATE_LIMIT_MS = 30 * 1000;  // 同一IPからの登録間隔
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -52,6 +53,13 @@ export function weekLabel(key) {
   const a = dayToYmd(day), b = dayToYmd(day + 6);
   const end = a.y === b.y ? `${b.m}/${b.d}` : `${b.y}/${b.m}/${b.d}`;
   return `${a.y}/${a.m}/${a.d}〜${end}`;
+}
+
+// 歴代ランキングの各行に添える週: 10/26週（今週と年が違えば 2025/12/29週）
+export function weekShortLabel(key, currentKey) {
+  const a = dayToYmd(keyToDay(key));
+  const md = `${a.m}/${a.d}週`;
+  return a.y === dayToYmd(keyToDay(currentKey)).y ? md : `${a.y}/${md}`;
 }
 
 // 前後の空白を除き、1〜12文字・制御文字なしなら整えた文字列を返す。だめなら null

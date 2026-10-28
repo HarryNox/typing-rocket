@@ -162,6 +162,38 @@ async function historyChecks(cur) {
   console.log(`  ${w2}: prev=${h2.data.prev} next=${h2.data.next} / ${w5}: prev=${h5.data.prev} next=${h5.data.next}`);
 }
 
+// 歴代: 週を問わず（今週も含む）制限時間ごとの上位10件
+async function alltimeChecks(cur) {
+  const w1 = rules.shiftWeek(cur, -1), w3 = rules.shiftWeek(cur, -3), w60 = rules.shiftWeek(cur, -60);
+  resetDb();
+  const rows = [
+    [cur, 2, 'c1', 300, 10], [w1, 2, 'p1', 320, 5], [w3, 2, 'p3', 300, 2], [w60, 2, 'y1', 300, 10],
+    [cur, 2, 'c2', 250, 0], [w1, 2, 'p2', 400, 20], [w3, 2, 'p4', 260, 1], [w60, 2, 'y2', 260, 0],
+    [cur, 2, 'c3', 200, 0], [w1, 2, 'p5', 190, 0], [w3, 2, 'p6', 180, 0], [cur, 2, 'c4', 330, 17],
+    [w1, 3, 'other', 999, 0]
+  ];
+  seed(rows);
+  const all = rows.map((r, i) => ({ id: i + 1, week: r[0], minutes: r[1], nickname: r[2], correct: r[3], miss: r[4] }))
+    .filter(r => r.minutes === 2).sort(rules.compareScores).slice(0, 10);
+  const r = await call('GET', '/api/alltime?minutes=2');
+  assert.equal(r.status, 200);
+  console.log(`  歴代 2分: ${r.data.entries.map(e => `${e.rank}.${e.nickname}(${e.correct}/${e.miss} ${e.weekLabel})`).join(' ')}`);
+  assert.deepEqual(r.data.entries.map(e => e.nickname), all.map(e => e.nickname));
+  assert.deepEqual(r.data.entries.map(e => e.nickname), ['p2', 'c4', 'p1', 'p3', 'c1', 'y1', 'y2', 'p4', 'c2', 'c3']);
+  assert.deepEqual(r.data.entries.map(e => e.rank), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+  assert.deepEqual(r.data.entries.map(e => e.week), all.map(e => e.week));
+  assert.equal(r.data.entries[1].weekLabel, rules.weekShortLabel(cur, cur));
+  assert.equal(r.data.entries[5].weekLabel, rules.weekShortLabel(w60, cur));
+  assert.deepEqual((await call('GET', '/api/alltime?minutes=3')).data.entries.map(e => e.nickname), ['other']);
+  assert.deepEqual((await call('GET', '/api/alltime?minutes=1')).data.entries, []);
+  for (const q of ['minutes=6', 'minutes=0', 'minutes=abc', 'minutes=2.5', '']) {
+    const res = await call('GET', '/api/alltime?' + q);
+    console.log(`  GET /api/alltime?${q} → ${res.status} ${res.data.error}`);
+    assert.deepEqual([res.status, res.data.error], [400, 'invalid_minutes']);
+  }
+  assert.equal((await call('POST', '/api/alltime', {})).status, 405);
+}
+
 async function newPage(browser, collectResourceErrors) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
   page.on('console', m => {
@@ -339,7 +371,50 @@ async function browserChecks(browser, cur) {
   await page.click('#rk-next');
   await page.waitForFunction(w => document.querySelector('#rk-hist-label').textContent === w, rules.weekLabel(w1));
 
+  // 歴代: 今週と過去の週がまざって全期間の上位10件。末尾の列に記録した週
+  await page.click('#rk-views button[data-view="alltime"]');
+  await page.waitForSelector('#rk-at-table:not([hidden])');
+  assert.equal(await page.isVisible('#rk-history'), false);
+  assert.equal(await page.getAttribute('#rk-at-minutes button[data-min="4"]', 'class'), 'selected'); // 今週タブで選んだ制限時間のまま
+  await page.click('#rk-at-minutes button[data-min="1"]');
+  await page.waitForFunction(() => document.querySelector('#rk-at-table tbody tr td.rk-name').textContent === 'たろう');
+  const atRows = await page.$$eval('#rk-at-table tbody tr', trs => trs.map(tr => [...tr.cells].map(c => c.textContent)));
+  const atHead = await page.$$eval('#rk-at-table th', ths => ths.map(th => th.textContent));
+  console.log(`  歴代 1分: ${atRows.map(r => r.join(' ')).join(' | ')}`);
+  assert.deepEqual(atHead, ['順位', 'ニックネーム', '文字数', '正タイプ率', '記録した週']);
+  const wl = w => rules.weekShortLabel(w, cur);
+  assert.deepEqual(atRows.slice(0, 5), [
+    ['1', 'たろう', '120', '98.3%', wl(w1)], ['2', 'はなこ', '118', '100.0%', wl(w1)], ['3', 'じろう', '90', '98.9%', wl(w1)],
+    ['4', 's8', '80', '100.0%', wl(cur)], ['5', 'さぶろう', '80', '100.0%', wl(w1)] // 同点は先に登録した方が上
+  ]);
+  assert.equal(atRows.length, 10);
+  assert.ok(atRows.some(r => r[1] === 'テスト' && r[4] === wl(cur)));
+  const m800 = await page.evaluate(() => [document.documentElement.scrollHeight, document.documentElement.clientHeight]);
+  console.log(`  歴代 1280x800: scrollHeight ${m800[0]} / clientHeight ${m800[1]}`);
+  await page.screenshot({ path: path.join(SHOTS, 'ranking-alltime-1280x800.png') });
+  await page.click('#rk-at-minutes button[data-min="3"]');
+  await page.waitForFunction(() => document.querySelector('#rk-at-table tbody tr td.rk-name').textContent === 'みどり');
+  await page.click('#rk-at-minutes button[data-min="2"]');
+  await page.waitForFunction(() => document.querySelector('#rk-at-table tbody tr td.rk-name').textContent === 'ふるい');
+  await page.screenshot({ path: path.join(SHOTS, 'ranking-alltime-few.png') });
+  // 今週タブに戻ると選んだ制限時間（2分）の今週分。2分は今週の記録がない
+  await page.click('#rk-views button[data-view="week"]');
+  await page.waitForFunction(() => document.querySelector('#rk-week-msg').textContent === 'まだ記録はありません。');
+  assert.equal(await page.isVisible('#rk-alltime'), false);
+  await page.click('#rk-views button[data-view="alltime"]');
+  await page.click('#rk-at-minutes button[data-min="1"]');
+  await page.waitForFunction(() => document.querySelector('#rk-at-table tbody tr td.rk-name').textContent === 'たろう');
+
   // はみ出しがないこと
+  for (const [w, h] of [[1280, 800], [375, 812]]) {
+    await page.setViewportSize({ width: w, height: h });
+    const m = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
+    assert.ok(m[0] <= m[1], `horizontal scroll ${w}`);
+    await page.screenshot({ path: path.join(SHOTS, `ranking-alltime-${w}x${h}${w === 1280 ? '-full' : ''}.png`), fullPage: true });
+  }
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.click('#rk-views button[data-view="history"]');
+  await page.waitForFunction(w => document.querySelector('#rk-hist-label').textContent === w, rules.weekLabel(w1));
   for (const [w, h] of [[1280, 800], [375, 812]]) {
     await page.setViewportSize({ width: w, height: h });
     const m = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
@@ -384,6 +459,12 @@ async function offlineChecks(browser) {
     await page.waitForFunction(() => document.querySelector('#rk-week-msg').textContent === 'ランキングに接続できません');
     await page.click('#rk-views button[data-view="history"]');
     await page.waitForFunction(() => document.querySelector('#rk-hist-msg').textContent === 'ランキングに接続できません');
+    await page.click('#rk-views button[data-view="alltime"]');
+    await page.waitForFunction(() => document.querySelector('#rk-at-msg').textContent === 'ランキングに接続できません');
+    assert.equal(await page.isVisible('#rk-at-table'), false);
+    await page.screenshot({ path: path.join(SHOTS, `ranking-alltime-offline-${block ? 'api-down' : 'file'}.png`) });
+    await page.click('#rk-views button[data-view="history"]');
+    await page.waitForFunction(() => document.querySelector('#rk-hist-msg').textContent === 'ランキングに接続できません');
     await page.screenshot({ path: path.join(SHOTS, `ranking-offline-${block ? 'api-down' : 'file'}.png`) });
     await page.keyboard.press('Escape');
     await page.keyboard.press('Space');
@@ -402,6 +483,8 @@ async function offlineChecks(browser) {
     await apiChecks(cur);
     console.log('[過去の記録 API]');
     await historyChecks(cur);
+    console.log('[歴代 API]');
+    await alltimeChecks(cur);
     console.log('[ブラウザ: 登録 → ランキング画面]');
     await browserChecks(browser, cur);
     console.log('[接続できないとき]');

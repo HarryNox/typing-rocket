@@ -135,9 +135,9 @@
     ]));
   }
 
-  function head(first) {
-    const cols = ['順位', 'ニックネーム', '文字数', '正タイプ率'];
-    return el('thead', {}, [el('tr', {}, (first ? [first, ...cols] : cols).map(t => el('th', { textContent: t })))]);
+  function head(first, last) {
+    const cols = [first, '順位', 'ニックネーム', '文字数', '正タイプ率', last].filter(Boolean);
+    return el('thead', {}, [el('tr', {}, cols.map(t => el('th', { textContent: t })))]);
   }
 
   function selectButtons(container, attr, value) {
@@ -160,6 +160,26 @@
     $('rk-week-msg').textContent = r.data.entries.length ? '' : 'まだ記録はありません。';
     $('rk-week-table').hidden = r.data.entries.length === 0;
     $('rk-week-table').replaceChildren(head(), el('tbody', {}, rows(r.data.entries)));
+  }
+
+  // 歴代: 週を問わず全期間の上位。各行の末尾に記録した週を小さく出す
+  async function loadAlltime() {
+    const seq = ++view.seq;
+    selectButtons($('rk-at-minutes'), 'min', view.minutes);
+    $('rk-at-msg').textContent = '読み込み中';
+    $('rk-at-table').hidden = true;
+    const r = await api(`/api/alltime?minutes=${view.minutes}`);
+    if (seq !== view.seq) return;
+    if (r.status !== 200) {
+      $('rk-at-msg').textContent = OFFLINE;
+      return;
+    }
+    const entries = r.data.entries;
+    const trs = rows(entries);
+    trs.forEach((tr, i) => tr.append(el('td', { className: 'rk-when', textContent: entries[i].weekLabel })));
+    $('rk-at-msg').textContent = entries.length ? '' : 'まだ記録はありません。';
+    $('rk-at-table').hidden = entries.length === 0;
+    $('rk-at-table').replaceChildren(head(null, '記録した週'), el('tbody', {}, trs));
   }
 
   async function loadHistory(week) {
@@ -203,7 +223,9 @@
     selectButtons($('rk-views'), 'view', mode);
     $('rk-week').hidden = mode !== 'week';
     $('rk-history').hidden = mode !== 'history';
+    $('rk-alltime').hidden = mode !== 'alltime';
     if (mode === 'week') loadWeek();
+    else if (mode === 'alltime') loadAlltime();
     else loadHistory(view.histWeek);
   }
 
@@ -219,12 +241,14 @@
       const b = e.target.closest('button[data-view]');
       if (b) setMode(b.dataset.view);
     });
-    $('rk-minutes').addEventListener('click', e => {
-      const b = e.target.closest('button[data-min]');
-      if (!b) return;
-      view.minutes = Number(b.dataset.min);
-      loadWeek();
-    });
+    for (const [id, load] of [['rk-minutes', loadWeek], ['rk-at-minutes', loadAlltime]]) {
+      $(id).addEventListener('click', e => {
+        const b = e.target.closest('button[data-min]');
+        if (!b) return;
+        view.minutes = Number(b.dataset.min);
+        load();
+      });
+    }
     for (const id of ['rk-prev', 'rk-next']) {
       $(id).addEventListener('click', () => { if ($(id).dataset.week) loadHistory($(id).dataset.week); });
     }

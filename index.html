@@ -96,6 +96,7 @@
       <div id="rk-views" class="tabs">
         <button type="button" data-view="week" class="selected">今週</button>
         <button type="button" data-view="history">過去の記録</button>
+        <button type="button" data-view="alltime">歴代</button>
       </div>
       <div id="rk-week" class="rk-pane">
         <div id="rk-minutes" class="time-buttons">
@@ -117,6 +118,18 @@
         </div>
         <p id="rk-hist-msg" class="rk-msg"></p>
         <table id="rk-hist-table" class="rk-table rk-hist-table" hidden></table>
+      </div>
+      <div id="rk-alltime" class="rk-pane" hidden>
+        <div id="rk-at-minutes" class="time-buttons">
+          <button type="button" data-min="1">1分</button>
+          <button type="button" data-min="2">2分</button>
+          <button type="button" data-min="3">3分</button>
+          <button type="button" data-min="4">4分</button>
+          <button type="button" data-min="5">5分</button>
+        </div>
+        <p class="rk-period"><span>全期間</span><span class="rk-reset">今週の記録も含みます</span></p>
+        <p id="rk-at-msg" class="rk-msg"></p>
+        <table id="rk-at-table" class="rk-table" hidden></table>
       </div>
     </section>
   </main>

@@ -1,7 +1,7 @@
 // ランキング API（/api/ 配下）。それ以外のパスは静的アセットを返す
 import {
-  HISTORY_N, MAX_MINUTES, MIN_MINUTES, RATE_LIMIT_MS, TOP_N,
-  isWeekKey, validateScore, weekKey, weekLabel
+  ALLTIME_N, HISTORY_N, MAX_MINUTES, MIN_MINUTES, RATE_LIMIT_MS, TOP_N,
+  isWeekKey, validateScore, weekKey, weekLabel, weekShortLabel
 } from './rules.js';
 
 const MAX_BODY_BYTES = 1024;
@@ -35,6 +35,21 @@ async function ranking(env, url, now) {
     `SELECT nickname, correct, miss FROM scores WHERE week = ? AND minutes = ? ORDER BY ${ORDER} LIMIT ?`
   ).bind(week, minutes, TOP_N).all();
   return json({ week, label: weekLabel(week), current: week === current, minutes, entries: results.map(entry) });
+}
+
+// GET /api/alltime?minutes=3
+// 週を問わず（今週も含む）全期間の上位。各行に記録した週を付ける
+async function alltime(env, url, now) {
+  const minutes = Number(url.searchParams.get('minutes'));
+  if (!Number.isInteger(minutes) || minutes < MIN_MINUTES || minutes > MAX_MINUTES) return fail(400, 'invalid_minutes');
+  const current = weekKey(now);
+  const { results } = await env.DB.prepare(
+    `SELECT week, nickname, correct, miss FROM scores WHERE minutes = ? ORDER BY ${ORDER} LIMIT ?`
+  ).bind(minutes, ALLTIME_N).all();
+  return json({
+    minutes,
+    entries: results.map((r, i) => ({ ...entry(r, i), week: r.week, weekLabel: weekShortLabel(r.week, current) }))
+  });
 }
 
 // GET /api/history?week=YYYY-MM-DD（省略時は記録のある直近の過去の週）
@@ -117,9 +132,10 @@ export default {
       switch (route) {
         case 'GET /api/ranking': return await ranking(env, url, now);
         case 'GET /api/history': return await history(env, url, now);
+        case 'GET /api/alltime': return await alltime(env, url, now);
         case 'POST /api/scores': return await postScore(env, request, now);
       }
-      const known = ['/api/ranking', '/api/history', '/api/scores'].includes(url.pathname);
+      const known = ['/api/ranking', '/api/history', '/api/alltime', '/api/scores'].includes(url.pathname);
       return known ? fail(405, 'method_not_allowed') : fail(404, 'not_found');
     } catch (e) {
       console.error(e);

@@ -139,3 +139,11 @@ test('並び順: 文字数 → 正タイプ率 → 登録順', async () => {
   ];
   assert.deepEqual(rows.slice().sort(compareScores).map(r => r.id), [2, 3, 1, 4, 5]);
 });
+
+test('歴代ランキングの週の表示: 今週と同じ年は月/日週、違う年は年から', async () => {
+  const { weekShortLabel } = await load();
+  assert.equal(weekShortLabel('2026-10-26', '2026-10-26'), '10/26週');
+  assert.equal(weekShortLabel('2026-01-05', '2026-10-26'), '1/5週');
+  assert.equal(weekShortLabel('2025-12-29', '2026-10-26'), '2025/12/29週');
+  assert.equal(weekShortLabel('2025-12-29', '2026-01-05'), '2025/12/29週');
+});

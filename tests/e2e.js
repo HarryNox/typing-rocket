@@ -610,6 +610,22 @@ async function demo(browser, query, expected, midShots) {
   return page;
 }
 
+// file:// ではランキング API が無い: どのタブも接続できない旨だけ出て、タブは切り替えられる
+async function rankingTabs(browser) {
+  const page = await newPage(browser);
+  await page.goto(URL);
+  await page.click('#ranking-btn');
+  for (const [view, pane, msg] of [['week', '#rk-week', '#rk-week-msg'], ['history', '#rk-history', '#rk-hist-msg'], ['alltime', '#rk-alltime', '#rk-at-msg']]) {
+    await page.click(`#rk-views button[data-view="${view}"]`);
+    await page.waitForFunction(sel => document.querySelector(sel).textContent === 'ランキングに接続できません', msg);
+    const shown = await page.$$eval('.rk-pane', ps => ps.filter(p => !p.hidden).map(p => '#' + p.id));
+    assert.deepEqual(shown, [pane]);
+    assert.equal(await page.getAttribute(`#rk-views button[data-view="${view}"]`, 'class'), 'selected');
+    console.log(`  ${view}: ${pane} だけ表示 /「${await text(page, msg)}」`);
+  }
+  await page.close();
+}
+
 (async () => {
   const browser = await chromium.launch({ headless: true });
   try {
@@ -630,6 +646,9 @@ async function demo(browser, query, expected, midShots) {
 
     console.log('[レイアウト]');
     await layout(browser);
+
+    console.log('[ランキング画面のタブ（file://）]');
+    await rankingTabs(browser);
 
     console.log('[4パターン演出]');
     const patterns = [
