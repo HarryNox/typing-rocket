@@ -633,7 +633,7 @@ async function rankingTabs(browser) {
   await page.close();
 }
 
-// 起動ロゴ: フェードイン → 約2秒 → フェードアウトしてタイトル。クリック・キーで飛ばしても、そのキーでは何も始まらない
+// 起動ロゴ: フェードイン → 約1秒 → フェードアウトしてタイトル。クリック・キーで飛ばしても、そのキーでは何も始まらない
 async function splash(browser) {
   const splashState = page => page.evaluate(() => {
     const el = document.querySelector('#splash');
@@ -650,7 +650,7 @@ async function splash(browser) {
   await page.waitForTimeout(1000);
   console.log('  フェードイン後:', JSON.stringify(await splashState(page)));
   await page.screenshot({ path: path.join(SHOTS, 'splash-logo.png') });
-  await page.clock.runFor(2799);
+  await page.clock.runFor(1799);
   assert.doesNotMatch((await splashState(page)).cls, /\bout\b/);
   await page.clock.runFor(1);
   assert.match((await splashState(page)).cls, /\bout\b/);
@@ -714,10 +714,10 @@ async function splash(browser) {
   await rm.goto(URL);
   await rm.waitForFunction(() => document.querySelector('#splash').classList.contains('in'));
   assert.equal((await splashState(rm)).img, '1');
-  await rm.clock.runFor(2000);
+  await rm.clock.runFor(1000);
   assert.equal(await rm.isVisible('#splash'), false);
   assert.equal(await phase(rm), 'start');
-  console.log('  prefers-reduced-motion: フェードなし、2秒でタイトル');
+  console.log('  prefers-reduced-motion: フェードなし、1秒でタイトル');
   await rm.close();
 }
 

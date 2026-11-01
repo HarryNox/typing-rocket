@@ -2,7 +2,7 @@
 (function (root) {
   'use strict';
 
-  const FADE_IN = 800, HOLD = 2000, FADE_OUT = 900;   // ms（CSS の transition と揃える）
+  const FADE_IN = 800, HOLD = 1000, FADE_OUT = 900;   // ms（CSS の transition と揃える）
 
   let el = null, timers = [], onDone = null;
 
