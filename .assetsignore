@@ -1,6 +1,8 @@
-# サイト用ファイル（index.html / style.css / js/）以外は配信しない
+# サイト用ファイル（index.html / style.css / js/ / images/）以外は配信しない
 *
 !index.html
 !style.css
 !js/
 !js/*.js
+!images/
+!images/*.png

@@ -25,6 +25,10 @@ npx wrangler dev --port 8787
 
 ## 遊び方
 
+開くと最初にサークルロゴ（SOFTMEDIA）がフェードイン → 約2秒表示 → フェードアウトしてタイトル画面になる。クリックか何かのキーで飛ばせる（飛ばしたキーではゲームは始まらない）。動きを減らす設定（prefers-reduced-motion）ではフェードなしで2秒表示する。デバッグ用URLパラメータ（下記）で開いたときは出さない。
+
+タイトル画面で Esc キーを押すとタブを閉じる。ブラウザはスクリプトで開いたタブ以外を閉じさせないことが多く、閉じられなかったときは「Ctrl+W（Mac は ⌘+W）でタブを閉じてください」と画面下に案内が出る（画面を移ると消える）。
+
 1. 制限時間を 1〜5 分から選ぶ（目標文字数は 50 × 分。3分なら150文字）
 2. スペースキーを押す（画面の「スペース キーで開始」をクリックしても可）。3, 2, 1 のカウント後に制限時間が始まる。カウント中の打鍵は数えない
 3. 表示されたひらがなをローマ字で入力する（半角英数モード）
@@ -66,7 +70,7 @@ npx wrangler dev --port 8787
 
 ### しくみ
 
-Cloudflare Workers の静的アセット配信に、`/api/` 配下だけを処理する Worker スクリプト（`worker/`）と D1 データベースを組み合わせています。`/api/` 以外のパスは Worker を通らず、静的アセットがそのまま返ります（`wrangler.jsonc` の `assets.run_worker_first`）。配信されるのは `index.html` / `style.css` / `js/*.js` だけです（`.assetsignore` で他をすべて除外）。
+Cloudflare Workers の静的アセット配信に、`/api/` 配下だけを処理する Worker スクリプト（`worker/`）と D1 データベースを組み合わせています。`/api/` 以外のパスは Worker を通らず、静的アセットがそのまま返ります（`wrangler.jsonc` の `assets.run_worker_first`）。配信されるのは `index.html` / `style.css` / `js/*.js` / `images/*.png` だけです（`.assetsignore` で他をすべて除外）。
 
 | API | 内容 |
 | --- | --- |
@@ -135,7 +139,9 @@ NODE_PATH=/path/to/node_modules node tests/e2e-ranking.js
 - `js/status.js` — プレイ画面右上の調子表示（オーラ / 煙）
 - `js/keyboard.js` — プレイ画面のキーボード図と指ガイド（SVG）
 - `js/ranking.js` — 結果画面の登録欄とランキング画面
+- `js/splash.js` — 起動時のサークルロゴ
 - `js/app.js` — 画面遷移とタイピング処理
+- `images/softmedia-logo.png` — サークルロゴ（起動時に表示）
 - `worker/index.js` — ランキング API（Cloudflare Workers）
 - `worker/rules.js` — 週の区切り・入力の検証・並び順
 - `migrations/` — D1 のスキーマ

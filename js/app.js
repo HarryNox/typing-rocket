@@ -21,13 +21,16 @@
     order: [],
     sentenceNo: 0,
     matcher: null,
-    phase: 'start',   // start → countdown → play → result（start ⇔ ranking）
-    countdownTimer: 0
+    phase: 'start',   // splash → start → countdown → play → result（start ⇔ ranking）
+    countdownTimer: 0,
+    closeTimer: 0
   };
 
   function show(id) {
     ['start', 'play', 'result', 'ranking'].forEach(s => { $(s).hidden = s !== id; });
     document.body.dataset.screen = id;
+    clearTimeout(state.closeTimer);
+    $('close-hint').hidden = true;
     if (id === 'start') TitleScene.start($('title-scene'));
     else TitleScene.stop();
     if (id !== 'play') PlayStatus.stop(); // 集計・タイトルへ戻ると必ず止める
@@ -55,6 +58,15 @@
       b.classList.toggle('selected', Number(b.dataset.min) === min);
     });
     $('goal-chars').textContent = Rocket.targetChars(min);
+  }
+
+  // タイトルで Esc: タブを閉じる。スクリプトで開いたタブでなければブラウザが閉じさせないので、閉じ方を案内する
+  function closeTab() {
+    window.close();
+    clearTimeout(state.closeTimer);
+    state.closeTimer = setTimeout(() => {
+      if (!window.closed && state.phase === 'start') $('close-hint').hidden = false;
+    }, 300);
   }
 
   $('time-buttons').addEventListener('click', e => {
@@ -185,6 +197,13 @@
   }
 
   document.addEventListener('keydown', e => {
+    if (state.phase === 'splash') {
+      // ロゴ表示中のキーはスキップだけに使う（スペースで開始したり、Esc でタブを閉じたりしない）
+      if (['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) return;
+      if (!e.ctrlKey && !e.metaKey && !e.altKey) e.preventDefault();
+      Splash.skip();
+      return;
+    }
     if (e.key === ' ' && state.phase !== 'result') {
       e.preventDefault(); // スクロールとボタンの押下を防ぐ。プレイ中のスペースは課題文に含まれないので無視
       if (state.phase === 'start' && !e.repeat) startCountdown();
@@ -192,6 +211,7 @@
     }
     if (e.key === 'Escape') {
       if (state.phase === 'ranking') closeRanking();
+      else if (state.phase === 'start') { if (!e.repeat) closeTab(); }
       else quitGame();
       return;
     }
@@ -279,10 +299,13 @@
     const num = (key, def) => (params.has(key) ? Number(params.get(key)) : def);
     const min = num('min', demo.min);
     selectMinutes(min);
+    $('splash').hidden = true;
     setPhase('result');
     showResult(num('correct', demo.correct), num('miss', demo.miss), min, true);
   } else {
-    setPhase('start');
+    // タイトルを裏で用意しておき、ロゴが消えたらそのまま操作できるようにする
+    setPhase('splash');
     show('start');
+    Splash.start($('splash'), () => setPhase('start'));
   }
 })();

@@ -209,6 +209,12 @@ async function newPage(browser, collectResourceErrors) {
 
 const text = (page, sel) => page.textContent(sel);
 
+// 起動ロゴをクリックで飛ばしてタイトルから始める
+async function skipSplash(page) {
+  await page.click('#splash');
+  assert.equal(await page.getAttribute('body', 'data-phase'), 'start');
+}
+
 // 1分を選んで課題文をガイド通りにちょうど chars 文字打ち、ミスを miss 回入れて Enter で集計
 // 1分の目標は 50 文字。既定はクリア（50文字・ミスなし）
 async function play(page, chars = 50, miss = 0) {
@@ -250,6 +256,7 @@ async function browserChecks(browser, cur) {
   await page.goto(BASE + '/');
   await page.evaluate(() => localStorage.clear());
   await page.reload();
+  await skipSplash(page);
 
   // タイトル: ランキングボタンがあり、スペースは従来どおり開始（ボタンにフォーカスがあっても）
   assert.equal(await page.isVisible('#ranking-btn'), true);
@@ -444,6 +451,7 @@ async function offlineChecks(browser) {
     const page = await newPage(browser, block);
     if (block) await page.route('**/api/**', r => r.abort());
     await page.goto(url);
+    await skipSplash(page);
     const n = await play(page);
     assert.equal(await page.isVisible('#retry-btn'), true);
     if (block) {

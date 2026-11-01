@@ -52,6 +52,32 @@ button.primary {
 
 button.primary:hover { background: #444; }
 
+/* 起動時のサークルロゴ。ロゴの白い縁取りが映えるよう暗い背景（他作品と同じ色）。画面全体を覆い、下の画面の操作を止める */
+.splash {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #231f20;
+  cursor: pointer;
+}
+.splash img {
+  display: block;
+  width: min(90vw, 760px);
+  height: auto;
+  opacity: 0;
+  transition: opacity 0.8s ease-out;
+}
+.splash.in img { opacity: 1; }
+/* 消すときは先にロゴを暗い背景の上で消し、そのあと背景を消してタイトルを見せる */
+.splash.out img { opacity: 0; transition: opacity 0.5s ease-in; }
+.splash.out { opacity: 0; transition: opacity 0.4s ease-in 0.5s; }
+@media (prefers-reduced-motion: reduce) {
+  .splash, .splash img { transition: none; }
+}
+
 /* 開始画面 */
 .settings {
   display: grid;
@@ -116,6 +142,22 @@ kbd {
   border-style: dashed;
   background: transparent;
   color: #444;
+}
+
+/* タイトルで Esc を押してもタブが閉じられなかったときの案内。画面下に重ね、レイアウトは動かさない */
+.close-hint {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100% - 32px);
+  margin: 0;
+  padding: 10px 18px;
+  background: #222;
+  color: #f3f1ea;
+  font-size: 1rem;
+  border-radius: 2px;
 }
 
 /* プレイ画面 */

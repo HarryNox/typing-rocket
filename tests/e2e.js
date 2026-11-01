@@ -22,6 +22,13 @@ async function newPage(browser) {
 
 const text = (page, sel) => page.textContent(sel);
 
+// 開いて起動ロゴをクリックで飛ばし、タイトルから始める
+async function open(page, url) {
+  await page.goto(url);
+  await page.click('#splash');
+  assert.equal(await page.getAttribute('body', 'data-phase'), 'start');
+}
+
 // ガイドを表記ゆれ側（si / ti / tu / hu）に置き換えて打つ
 function variant(guide) {
   return guide
@@ -33,7 +40,7 @@ function variant(guide) {
 
 async function playthrough(browser) {
   const page = await newPage(browser);
-  await page.goto(URL);
+  await open(page, URL);
 
   // 目標文字数が 50 × 分 で変わる
   for (const min of [1, 2, 3, 4, 5]) {
@@ -114,7 +121,7 @@ async function typeSentence(page) {
 async function countdownAndQuit(browser) {
   const page = await newPage(browser);
   await page.setViewportSize({ width: 800, height: 300 }); // スクロールできる高さにしてスペースでのスクロールを確認
-  await page.goto(URL);
+  await open(page, URL);
   await page.click('#time-buttons button[data-min="1"]'); // 時間ボタンにフォーカスが残った状態でスペース
 
   await page.keyboard.press('Space');
@@ -202,7 +209,7 @@ async function countdownAndQuit(browser) {
 // プレイ中に「集計する」→ その時点の記録で結果。目標は選んだ時間のまま
 async function finishEarly(browser) {
   const page = await newPage(browser);
-  await page.goto(URL);
+  await open(page, URL);
   await page.click('#time-buttons button[data-min="2"]');
 
   // カウント中の Enter・ボタンは何もしない
@@ -297,7 +304,7 @@ const lit = page => page.evaluate(() => {
 async function keyboardGuide(browser) {
   const page = await newPage(browser);
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto(URL);
+  await open(page, URL);
   const none = async where => {
     const s = await lit(page);
     assert.deepEqual([s.keys, s.fingers], [[], []], where);
@@ -420,7 +427,7 @@ async function layout(browser) {
       }
       await page.screenshot({ path: path.join(SHOTS, `layout-${w}x${h}-${name}.png`) });
     };
-    await page.goto(URL);
+    await open(page, URL);
     await check('start');
     await page.keyboard.press('Space');
     await check('countdown');
@@ -478,7 +485,7 @@ async function typeN(page, n) {
 async function playStatus(browser) {
   const page = await newPage(browser);
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto(URL);
+  await open(page, URL);
   const shot = async name => {
     await page.clock.runFor(800); // 切り替え直後のフェードを待ってから撮る
     await page.screenshot({ path: path.join(SHOTS, `play-rocket-${name}.png`) });
@@ -580,7 +587,7 @@ async function playStatus(browser) {
   const rm = await newPage(browser);
   await rm.emulateMedia({ reducedMotion: 'reduce' });
   await rm.setViewportSize({ width: 1280, height: 800 });
-  await rm.goto(URL);
+  await open(rm, URL);
   await rm.click('#time-buttons button[data-min="1"]');
   await rm.keyboard.press('Space');
   await rm.clock.runFor(3000);
@@ -613,7 +620,7 @@ async function demo(browser, query, expected, midShots) {
 // file:// ではランキング API が無い: どのタブも接続できない旨だけ出て、タブは切り替えられる
 async function rankingTabs(browser) {
   const page = await newPage(browser);
-  await page.goto(URL);
+  await open(page, URL);
   await page.click('#ranking-btn');
   for (const [view, pane, msg] of [['week', '#rk-week', '#rk-week-msg'], ['history', '#rk-history', '#rk-hist-msg'], ['alltime', '#rk-alltime', '#rk-at-msg']]) {
     await page.click(`#rk-views button[data-view="${view}"]`);
@@ -626,9 +633,100 @@ async function rankingTabs(browser) {
   await page.close();
 }
 
+// 起動ロゴ: フェードイン → 約2秒 → フェードアウトしてタイトル。クリック・キーで飛ばしても、そのキーでは何も始まらない
+async function splash(browser) {
+  const splashState = page => page.evaluate(() => {
+    const el = document.querySelector('#splash');
+    return { hidden: el.hidden, cls: el.className, img: getComputedStyle(el.querySelector('img')).opacity, bg: getComputedStyle(el).opacity };
+  });
+  const page = await newPage(browser);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.clock.pauseAt(Date.now() + 1000); // タイマーは runFor でだけ進める（CSS のフェードは実時間）
+  await page.goto(URL);
+  assert.equal(await phase(page), 'splash');
+  assert.equal(await screen(page), 'start');
+  assert.equal(await page.isVisible('#splash'), true);
+  await page.waitForFunction(() => document.querySelector('#splash').classList.contains('in'));
+  await page.waitForTimeout(1000);
+  console.log('  フェードイン後:', JSON.stringify(await splashState(page)));
+  await page.screenshot({ path: path.join(SHOTS, 'splash-logo.png') });
+  await page.clock.runFor(2799);
+  assert.doesNotMatch((await splashState(page)).cls, /\bout\b/);
+  await page.clock.runFor(1);
+  assert.match((await splashState(page)).cls, /\bout\b/);
+  await page.waitForTimeout(250);
+  console.log('  フェードアウト中:', JSON.stringify(await splashState(page)));
+  await page.screenshot({ path: path.join(SHOTS, 'splash-fadeout-logo.png') });
+  await page.waitForTimeout(450); // ロゴが消えたあと、背景が薄れていく
+  console.log('  背景のフェード中:', JSON.stringify(await splashState(page)));
+  await page.screenshot({ path: path.join(SHOTS, 'splash-fadeout-bg.png') });
+  assert.equal(await page.isVisible('#splash'), true);
+  await page.clock.runFor(650);
+  assert.equal(await page.isVisible('#splash'), true);
+  await page.clock.runFor(250);
+  assert.equal(await page.isVisible('#splash'), false);
+  assert.equal(await phase(page), 'start');
+  await page.screenshot({ path: path.join(SHOTS, 'splash-to-title.png') });
+  console.log('  3.7秒でタイトルへ');
+
+  // ロゴ表示中のキー・クリックは飛ばすだけ。開始・タブを閉じる・ボタン押下にはならない
+  for (const key of ['Space', 'Enter', 'Escape', 'k', 'click']) {
+    await page.goto(URL);
+    await page.clock.runFor(500);
+    assert.equal(await phase(page), 'splash');
+    if (key === 'click') await page.mouse.click(640, 400);
+    else await page.keyboard.press(key);
+    assert.equal(await phase(page), 'start', key);
+    assert.equal(await page.isVisible('#splash'), false, key);
+    await page.clock.runFor(5000);
+    assert.equal(await phase(page), 'start', key);
+    assert.equal(await screen(page), 'start', key);
+    assert.equal(await page.isVisible('#close-hint'), false, key);
+    console.log(`  ロゴ中に ${key} → すぐタイトル、5秒後もタイトルのまま（案内なし）`);
+  }
+
+  // タイトルで Esc: タブを閉じようとし、閉じられなければ案内を出す
+  await page.keyboard.press('Escape');
+  await page.clock.runFor(300);
+  assert.equal(page.isClosed(), false);
+  assert.equal(await page.isVisible('#close-hint'), true);
+  console.log(`  タイトルで Esc → 閉じられない → 「${await text(page, '#close-hint')}」`);
+  await page.screenshot({ path: path.join(SHOTS, 'title-esc-hint.png') });
+  // 画面が変われば消える。ランキングでの Esc は従来どおりタイトルへ戻るだけ
+  await page.click('#ranking-btn');
+  assert.equal(await page.isVisible('#close-hint'), false);
+  await page.keyboard.press('Escape');
+  assert.equal(await screen(page), 'start');
+  await page.clock.runFor(500);
+  assert.equal(await page.isVisible('#close-hint'), false);
+  console.log('  ランキングで Esc → タイトル（案内は出ない）');
+  await page.close();
+
+  // デバッグ用URLでは出さない
+  const d = await newPage(browser);
+  await d.goto(URL + '?demo=clear');
+  assert.equal(await d.isVisible('#splash'), false);
+  await d.close();
+
+  // 動きを減らす設定: フェードなしで表示し、時間がたてばタイトルへ
+  const rm = await newPage(browser);
+  await rm.emulateMedia({ reducedMotion: 'reduce' });
+  await rm.goto(URL);
+  await rm.waitForFunction(() => document.querySelector('#splash').classList.contains('in'));
+  assert.equal((await splashState(rm)).img, '1');
+  await rm.clock.runFor(2000);
+  assert.equal(await rm.isVisible('#splash'), false);
+  assert.equal(await phase(rm), 'start');
+  console.log('  prefers-reduced-motion: フェードなし、2秒でタイトル');
+  await rm.close();
+}
+
 (async () => {
   const browser = await chromium.launch({ headless: true });
   try {
+    console.log('[起動ロゴとタイトルの Esc]');
+    await splash(browser);
+
     console.log('[通しプレイ]');
     await playthrough(browser);
 
